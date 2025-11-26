@@ -1,0 +1,353 @@
+<!doctype html><html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>LAB24 • Admin</title>
+<link rel="stylesheet" href="_shared.css?v=1760362782">
+<style>
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.kpi{background:var(--card);border:1px dashed var(--dash);border-radius:14px;padding:12px}
+.kpi .num{font-size:22px;font-weight:800}
+@media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.bar{height:10px;border-radius:6px;background:var(--dash);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--btn);border-radius:6px}
+.table{width:100%;border-collapse:separate;border-spacing:0 8px}
+.table td{padding:6px 8px;border:1px dashed var(--dash);background:var(--field)}
+.section-tabs{display:flex;gap:8px;margin:8px 0 4px}
+.section-tabs button{min-width:auto;padding:8px 10px}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.badge2{background:#234; color:#cfe; padding:2px 8px; border-radius:10px; font-size:12px; border:1px solid var(--dash)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>LAB24 • Admin</h1>
+
+  <!-- فیلترها -->
+  <div class="card">
+    <div class="grid" style="align-items:end">
+      <div>
+        <label class="small">کلمه کلیدی (نام/کدملی/ADM)</label>
+        <input id="q" placeholder="...ADM/نام/کدملی">
+      </div>
+      <div>
+        <label class="small">وضعیت</label>
+        <select id="status">
+          <option value="">همه</option>
+          <option value="pending">pending</option>
+          <option value="completed">completed</option>
+          <option value="canceled">canceled</option>
+        </select>
+      </div>
+      <div>
+        <label class="small">از تاریخ</label>
+        <input id="from" type="date">
+      </div>
+      <div>
+        <label class="small">تا تاریخ</label>
+        <input id="to" type="date">
+      </div>
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      <button id="btnRefresh">بروزرسانی داشبورد</button>
+      <button id="btnToday"   class="secondary">امروز</button>
+      <button id="btn7"       class="secondary">۷ روز</button>
+      <button id="btn30"      class="secondary">۳۰ روز</button>
+      <button id="btnAll"     class="secondary">همه</button>
+      <button id="btnAuto"    class="secondary">رفرش خودکار: خاموش</button>
+      <button id="btnCSV"     class="warn">خروجی CSV</button>
+    </div>
+    <div id="toast" class="toast errmsg"></div>
+  </div>
+
+  <!-- KPI ها -->
+  <div class="kpis" id="kpis">
+    <div class="kpi"><div class="small">کل پذیرشها</div><div class="num" id="k_all">0</div></div>
+    <div class="kpi"><div class="small">در انتظار (pending)</div><div class="num" id="k_pend">0</div></div>
+    <div class="kpi"><div class="small">تکمیلشده (completed)</div><div class="num" id="k_comp">0</div></div>
+    <div class="kpi"><div class="small">دارای کارت آپلودی</div><div class="num" id="k_card">0</div></div>
+    <div class="kpi"><div class="small">بیماران یکتا</div><div class="num" id="k_unique">0</div></div>
+  </div>
+
+  <!-- تبها -->
+  <div class="section-tabs">
+    <button id="tab_dash" class="ok">آمار</button>
+    <button id="tab_list" class="secondary">لیست پذیرشها</button>
+    <button id="tab_patient" class="secondary">گزارش بیمار</button>
+  </div>
+
+  <!-- آمار -->
+  <div id="sec_dash" class="card">
+    <h3 style="margin-top:0">تفکیک آزمایشها</h3>
+    <table class="table" id="testsTable"></table>
+  </div>
+
+  <!-- لیست -->
+  <div id="sec_list" class="card" style="display:none">
+    <div id="list"></div>
+  </div>
+
+  <!-- گزارش بیمار -->
+  <div id="sec_patient" class="card" style="display:none">
+    <div class="grid" style="align-items:end">
+      <div>
+        <label class="small">کدملی/نام بیمار</label>
+        <input id="pquery" placeholder="کدملی یا نام بیمار">
+      </div>
+      <div class="btn-row">
+        <button id="btnPFind">نمایش گزارش بیمار</button>
+      </div>
+    </div>
+    <div id="patientBox" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<!-- modal تایملاین -->
+<div id="tlModal" class="modal">
+  <div class="win">
+    <div class="head">
+      <div class="badge" id="tlTitle">تایملاین</div>
+      <button class="secondary close" onclick="closeTL()">بستن</button>
+    </div>
+    <div id="tlBody"></div>
+  </div>
+</div>
+
+<script>
+const $ = s=>document.querySelector(s);
+const list = $("#list");
+const toast = $("#toast");
+let ALL=[]; let autoTimer=null; let LAST_CSV=[];
+
+function showErr(msg){ toast.textContent=msg; toast.className="toast errmsg show"; setTimeout(()=>toast.className="toast errmsg",3500); }
+function showOk(msg){ toast.textContent=msg; toast.className="toast okmsg show"; setTimeout(()=>toast.className="toast okmsg",2500); }
+
+function toISOZ(d){ // yyyy-mm-dd -> ISO Z start of day
+  if(!d) return null;
+  const t = new Date(d+"T00:00:00Z");
+  return t;
+}
+function endISOZ(d){ // inclusive end of day
+  if(!d) return null;
+  const t = new Date(d+"T23:59:59Z");
+  return t;
+}
+function faDate(iso){
+  try{
+    if(!iso) return "";
+    const x = new Date( (iso.includes('T')?iso:(iso.replace(' ','T'))) + (iso.endsWith('Z')?'':'Z') );
+    return x.toLocaleString('fa-IR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  }catch(e){return iso||""}
+}
+function text(v){ return (v??"").toString(); }
+
+async function fetchAll(){
+  try{
+    const r = await fetch(`/api/v1/admissions?q=&status=`, {cache:'no-store'});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const js = await r.json();
+    ALL = js.admissions || [];
+  }catch(e){
+    showErr("خطا در دریافت لیست. اتصال را بررسی کنید.");
+    console.error(e);
+  }
+}
+
+function withinRange(rec, from, to){
+  if(!from && !to) return true;
+  const iso = rec.created_at || rec.ts || "";
+  if(!iso) return false;
+  const d = new Date( (iso.includes('T')?iso:(iso.replace(' ','T'))) + (iso.endsWith('Z')?'':'Z') ).getTime();
+  if(from && d < from.getTime()) return false;
+  if(to   && d > to.getTime())   return false;
+  return true;
+}
+
+function filtered(){
+  const q = $("#q").value.trim();
+  const st = $("#status").value;
+  const f = toISOZ($("#from").value);
+  const t = endISOZ($("#to").value);
+  return (ALL||[]).filter(a=>{
+    if(st && a.status!==st) return false;
+    if(!withinRange(a,f,t)) return false;
+    if(!q) return true;
+    const hay = [
+      a.first_name||"", a.last_name||"", a.national_id||"",
+      a.admission_code||a.adm_code||"", a.tests||""
+    ].join(" ").toLowerCase();
+    return hay.includes(q.toLowerCase());
+  });
+}
+
+function computeKPIs(items){
+  $("#k_all").textContent = items.length;
+  $("#k_pend").textContent = items.filter(x=>x.status==='pending').length;
+  $("#k_comp").textContent = items.filter(x=>x.status==='completed').length;
+  $("#k_card").textContent = items.filter(x=>x.file_path).length;
+  const uniq = new Set(items.map(x=>x.national_id||''));
+  uniq.delete(''); $("#k_unique").textContent = uniq.size;
+}
+
+function splitTests(t){
+  if(!t) return [];
+  return t.split(/[,،]/).map(s=>s.trim()).filter(Boolean);
+}
+function testsBreakdown(items){
+  const m = new Map();
+  items.forEach(a=>splitTests(a.tests||"").forEach(k=>m.set(k,(m.get(k)||0)+1)));
+  const arr = [...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20);
+  const max = arr[0]?.[1]||1;
+  const rows = arr.map(([name,count])=>`
+    <tr>
+      <td class="small" style="width:160px">${name}</td>
+      <td><div class="bar"><i style="width:${Math.round(100*count/max)}%"></i></div></td>
+      <td class="num mono" style="width:60px;text-align:center">${count}</td>
+    </tr>`).join("");
+  $("#testsTable").innerHTML = rows ? `<tbody>${rows}</tbody>` : `<tbody><tr><td class="small">موردی نیست</td></tr></tbody>`;
+}
+
+function cardLinkHTML(a){ return (a && a.file_path) ? `<a class="link" target="_blank" href="/${a.file_path}">کارت پذیرش</a>` : ''; }
+function resultLinkHTML(a){ return (a && a.result_pdf) ? `<a class="link" target="_blank" href="/${a.result_pdf}">نتیجه</a>` : ''; }
+
+function renderList(items){
+  LAST_CSV = items;
+  if(!items.length){ list.innerHTML = `<div class="small">رکوردی یافت نشد.</div>`; return; }
+  list.innerHTML = items.map(a=>`
+    <div class="card">
+      <div class="grid" style="grid-template-columns:1fr auto;align-items:center">
+        <div class="small">${faDate(a.created_at||"")}</div>
+        <div class="badge2 mono">${a.admission_code||a.adm_code||''}</div>
+      </div>
+      <div class="grid" style="margin-top:6px">
+        <div><div class="small">نام</div>${text(a.first_name)} ${text(a.last_name)}</div>
+        <div><div class="small">کدملی</div><span class="num mono">${text(a.national_id)||'—'}</span></div>
+        <div><div class="small">وضعیت</div>${a.status||'—'}</div>
+        <div><div class="small">آزمایشها</div>${a.tests||'—'}</div>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="ok" onclick="openTL('${(a.admission_code||a.adm_code||'').replace(/'/g,'')}')">نمایش تایملاین</button>
+      </div>
+      <div class="small" style="margin-top:8px;display:flex;gap:12px">
+        ${cardLinkHTML(a)} ${a.result_pdf?'•':''} ${resultLinkHTML(a)}
+      </div>
+    </div>
+  `).join("");
+}
+
+function exportCSV(items){
+  const cols = ["admission_code","created_at","status","first_name","last_name","national_id","base_insurance","extra_insurance","tests","file_path","result_pdf","address"];
+  const esc = v => `"${(v??"").toString().replace(/"/g,'""')}"`;
+  const lines = [cols.join(",")].concat(items.map(a=>cols.map(k=>esc(a[k])).join(",")));
+  const blob = new Blob([lines.join("\n")], {type:"text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "admissions.csv"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+}
+
+async function loadAllAndRender(){
+  await fetchAll();
+  const items = filtered();
+  computeKPIs(items);
+  testsBreakdown(items);
+  renderList(items);
+  showOk("بروزرسانی شد");
+}
+
+function quickRange(days){ // 0=امروز
+  const now = new Date();
+  const tz = new Date().toISOString().slice(0,10);
+  if(days===0){
+    $("#from").value = tz; $("#to").value = tz;
+  }else if(days>0){
+    const d = new Date(now.getTime() - (days-1)*86400000);
+    $("#from").value = d.toISOString().slice(0,10);
+    $("#to").value = tz;
+  }else{ $("#from").value=""; $("#to").value=""; }
+}
+
+async function openTL(adm){
+  if(!adm) return;
+  $("#tlTitle").textContent = `تایملاین • ${adm}`;
+  $("#tlModal").style.display="flex";
+  try{
+    const r = await fetch(`/api/v1/thread?adm=${encodeURIComponent(adm)}`, {cache:'no-store'});
+    const js = await r.json();
+    const msgs = (js.items||js)||[];
+    $("#tlBody").innerHTML = msgs.map(m=>{
+      const when = faDate(m.created_at||m.ts||"");
+      if(m.type==="file"){
+        const name = (m.file_path||'').split('/').pop();
+        return `<div class="tl-item"><div class="meta">${when} • فایل</div><a class="link" target="_blank" href="/${m.file_path}">${name||'دانلود'}</a></div>`;
+      }else{
+        return `<div class="tl-item"><div class="meta">${when} • ${m.role||'system'}</div>${(m.text||'').replace(/\n/g,'<br>')}</div>`;
+      }
+    }).join("");
+  }catch(e){
+    $("#tlBody").innerHTML = `<div class="tl-item">خطا در دریافت تایملاین.</div>`;
+  }
+}
+function closeTL(){ $("#tlModal").style.display="none"; }
+
+function switchTab(which){
+  $("#sec_dash").style.display = which==="dash" ? "" : "none";
+  $("#sec_list").style.display = which==="list" ? "" : "none";
+  $("#sec_patient").style.display = which==="patient" ? "" : "none";
+  $("#tab_dash").className = which==="dash" ? "ok" : "secondary";
+  $("#tab_list").className = which==="list" ? "ok" : "secondary";
+  $("#tab_patient").className = which==="patient" ? "ok" : "secondary";
+}
+
+function patientReport(){
+  const q = $("#pquery").value.trim().toLowerCase();
+  const items = filtered().filter(a=>{
+    const t = [a.national_id||"", a.first_name||"", a.last_name||""].join(" ").toLowerCase();
+    return q && t.includes(q);
+  });
+  if(!items.length){ $("#patientBox").innerHTML = `<div class="small">موردی یافت نشد.</div>`; return; }
+  const head = items[0];
+  const rows = items.map(a=>`
+    <tr>
+      <td class="mono">${a.admission_code||a.adm_code||''}</td>
+      <td>${faDate(a.created_at||'')}</td>
+      <td>${a.status||''}</td>
+      <td>${a.tests||''}</td>
+      <td>${cardLinkHTML(a)} ${a.result_pdf?'•':''} ${resultLinkHTML(a)}</td>
+      <td><button class="secondary" onclick="openTL('${(a.admission_code||a.adm_code||'').replace(/'/g,'')}')">تایملاین</button></td>
+    </tr>`).join("");
+  $("#patientBox").innerHTML = `
+    <div style="margin-bottom:8px"><span class="badge2">بیمار:</span>
+      ${head.first_name||''} ${head.last_name||''} — <span class="mono">${head.national_id||''}</span>
+    </div>
+    <table class="table"><tbody>${rows}</tbody></table>`;
+}
+
+$("#btnRefresh").onclick = loadAllAndRender;
+$("#status").onchange = loadAllAndRender;
+$("#q").addEventListener('keydown',e=>{ if(e.key==='Enter') loadAllAndRender(); });
+
+$("#btnToday").onclick = ()=>{ quickRange(0); loadAllAndRender(); }
+$("#btn7").onclick    = ()=>{ quickRange(7); loadAllAndRender(); }
+$("#btn30").onclick   = ()=>{ quickRange(30); loadAllAndRender(); }
+$("#btnAll").onclick  = ()=>{ quickRange(-1); loadAllAndRender(); }
+
+$("#btnAuto").onclick = ()=>{
+  if(autoTimer){ clearInterval(autoTimer); autoTimer=null; $("#btnAuto").textContent="رفرش خودکار: خاموش"; $("#btnAuto").className="secondary"; }
+  else{ autoTimer=setInterval(loadAllAndRender,30000); $("#btnAuto").textContent="رفرش خودکار: روشن"; $("#btnAuto").className=""; }
+};
+
+$("#btnCSV").onclick = ()=> exportCSV(filtered());
+$("#btnPFind").onclick = patientReport;
+
+$("#tab_dash").onclick   = ()=>switchTab("dash");
+$("#tab_list").onclick   = ()=>switchTab("list");
+$("#tab_patient").onclick= ()=>switchTab("patient");
+
+window.addEventListener('load', async()=>{
+  quickRange(7); // پیشفرض ۷ روز اخیر
+  await loadAllAndRender();
+});
+</script>
+</body>
+</html>

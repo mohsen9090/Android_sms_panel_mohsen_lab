@@ -1,0 +1,17 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<title>خونگیر (Phleb2)</title>
+<link rel="stylesheet" href="/panel/_fancy_v2.css?v=1760336504">
+<style>.fadein{animation:fadeIn .6s ease;}@keyframes fadeIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}</style>
+</head><body>
+<h1>🩸 خونگیر (Phleb2)</h1>
+<div class="card fadein">
+  <h3>📦 نمونههای آماده خونگیری</h3>
+  <ul id="list"><li>ADM0001 - رضا مختاری</li><li>ADM0002 - مریم سعیدی</li></ul>
+  <button onclick="done()">تایید ارسال به آزمایشگاه</button>
+  <div id="toast" class="toast"></div>
+</div>
+<script>
+function toast(m,ok=true){const t=document.getElementById('toast');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1500);}
+function done(){toast('✅ ارسال شد به آزمایشگاه');}
+</script>
+</body></html>

@@ -1,0 +1,7 @@
+.mapWrap{background:#152238;border:1px solid #26364a;border-radius:12px;padding:10px;margin:12px 0}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
+.badge{background:#2c6fff;color:#fff;padding:4px 8px;border-radius:8px;font-size:12px}
+#map{width:100%;height:360px;border-radius:10px;border:1px solid #26364a;overflow:hidden}
+.btn{background:#2c6fff;color:#fff;border:none;border-radius:8px;padding:8px 12px;cursor:pointer}
+.btn.secondary{background:#223149;color:#9fb0c9;border:1px solid #2e4053}
+.leaflet-container{background:#0e1623}

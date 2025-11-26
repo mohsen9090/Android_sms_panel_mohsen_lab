@@ -1,0 +1,22 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<title>پنل بیمار (Patient3)</title>
+<link rel="stylesheet" href="/panel/_fancy_v2.css?v=1760336504">
+</head><body>
+<h1>🧍♂️ وضعیت آزمایش من (Patient3)</h1>
+<div class="card fadein">
+  <input id="adm" placeholder="کد پذیرش (ADM0001)">
+  <button onclick="find()">بررسی وضعیت</button>
+  <div id="toast" class="toast"></div>
+  <div id="result"></div>
+</div>
+<script>
+function toast(m,ok=true){const t=document.getElementById('toast');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1500);}
+function find(){
+ const c=adm.value.trim();
+ if(!c){toast('کد پذیرش را وارد کنید',false);return;}
+ if(c==='ADM0002'){document.getElementById('result').innerHTML='<p>نتیجه: <b style="color:var(--ok)">نرمال ✅</b></p>';}
+ else if(c==='ADM0001'){document.getElementById('result').innerHTML='<p>نتیجه: در حال بررسی 🧪</p>';}
+ else document.getElementById('result').innerHTML='<p>کد پذیرش یافت نشد ❌</p>';
+}
+</script>
+</body></html>

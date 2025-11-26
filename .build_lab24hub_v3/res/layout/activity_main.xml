@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent">
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <Button
+      android:id="@+id/btnPatient"
+      android:layout_width="match_parent"
+      android:layout_height="56dp"
+      android:text="@string/open_patient"
+      android:textSize="18sp"
+      android:layout_marginBottom="12dp"/>
+
+    <Button
+      android:id="@+id/btnClerk"
+      android:layout_width="match_parent"
+      android:layout_height="56dp"
+      android:text="@string/open_clerk"
+      android:textSize="18sp"
+      android:layout_marginBottom="12dp"/>
+
+    <Button
+      android:id="@+id/btnPhleb"
+      android:layout_width="match_parent"
+      android:layout_height="56dp"
+      android:text="@string/open_phleb"
+      android:textSize="18sp"
+      android:layout_marginBottom="12dp"/>
+
+    <Button
+      android:id="@+id/btnLab"
+      android:layout_width="match_parent"
+      android:layout_height="56dp"
+      android:text="@string/open_lab"
+      android:textSize="18sp"
+      android:layout_marginBottom="12dp"/>
+
+    <Button
+      android:id="@+id/btnAdmin"
+      android:layout_width="match_parent"
+      android:layout_height="56dp"
+      android:text="@string/open_admin"
+      android:textSize="18sp"/>
+  </LinearLayout>
+</ScrollView>

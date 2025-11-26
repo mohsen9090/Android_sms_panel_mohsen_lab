@@ -1,0 +1,42 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0e1230;--card:rgba(255,255,255,.08);--txt:#fff;--muted:#cfd3ff;--ok:#06d6a0;--warn:#ffd166}
+*{box-sizing:border-box} html,body{margin:0;padding:0}
+body{background:linear-gradient(135deg,#0e1230,#3a0ca3);color:var(--txt);font-family:Tahoma,Arial;min-height:100vh}
+.wrap{padding:28px;max-width:1400px;margin:0 auto}
+.rtl{direction:rtl;text-align:right}
+.card{background:var(--card);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+h2,h3{margin:.5rem 0 1rem;font-weight:700}
+.muted{opacity:.85;color:var(--muted);font-size:.9rem}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.in{padding:10px 14px;border-radius:10px;border:0;background:rgba(255,255,255,.12);color:#fff;min-width:200px;font-size:1rem}
+.in::placeholder{color:rgba(255,255,255,.5)}
+.btn{padding:10px 16px;border-radius:10px;border:0;cursor:pointer;font-weight:700;font-size:1rem;transition:all .2s}
+.btn-ok{background:var(--ok);color:#111}.btn-ok:hover{opacity:.9}
+.btn-warn{background:var(--warn);color:#111}.btn-warn:hover{opacity:.9}
+.btn-ghost{background:rgba(255,255,255,.14);color:#fff}.btn-ghost:hover{background:rgba(255,255,255,.24)}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{padding:12px;border-bottom:1px solid rgba(255,255,255,.18);text-align:right}
+th{background:rgba(255,255,255,.05);font-weight:700}
+.pill{display:inline-block;padding:4px 12px;border-radius:999px;font-size:.85rem;font-weight:600}
+.s-blue{background:#3b82f6;color:#fff}
+.s-green{background:#22c55e;color:#072}
+.s-gray{background:#94a3b8;color:#001}
+pre.json{background:rgba(0,0,0,.35);padding:14px;border-radius:10px;overflow:auto;max-height:60vh;font-size:.9rem}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='white'%3E%3Cpath d='M6 9L1 4h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:left 12px center;padding-right:35px}
+</style>
+<script>
+const API = 'https://api.lab.claude24.com';
+function J(id){return document.getElementById(id)}
+function d2(o){return JSON.stringify(o,null,2)}
+async function jfetch(url,opt={}){
+  const res=await fetch(url,{...opt,headers:{...(opt.headers||{}),'Accept':'application/json'}});
+  if(!res.ok){let msg=res.status+' '+res.statusText;try{const t=await res.text();if(t)msg+=' | '+t.slice(0,200)}catch{};throw new Error(msg)}
+  const ct=res.headers.get('content-type')||'';return ct.includes('application/json')?res.json():res.text();
+}
+function statusPill(s){
+  const m={registered:'s-blue',assigned:'s-blue',sampled:'s-blue',sent:'s-blue',in_lab:'s-blue',testing:'s-blue',ready:'s-green',completed:'s-green',cancelled:'s-gray'};
+  return `<span class="pill ${m[s]||'s-gray'}">${s}</span>`;
+}
+</script>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ورود پرسنل آزمایشگاه</title>
+  <style>
+    body {
+      font-family: "Vazir", sans-serif;
+      background: #f2f2f2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+    .login-box {
+      background: white;
+      padding: 25px 35px;
+      border-radius: 12px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.1);
+      width: 340px;
+      text-align: center;
+      direction: rtl;
+    }
+    input {
+      width: 100%;
+      padding: 10px;
+      margin: 10px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+    button {
+      width: 100%;
+      background: #007bff;
+      color: white;
+      border: none;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button.secondary { background:#6c757d }
+    button:hover { opacity: .95 }
+    .msg {
+      margin-top: 10px;
+      font-size: 14px;
+      color: red;
+      min-height: 20px;
+    }
+    .small { font-size:12px;color:#666;margin-top:8px }
+  </style>
+<style>
+.pw-wrap { position: relative; }
+.pw-eye { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); cursor: pointer; font-size: 20px; }
+</style>
+</head>
+<body>
+  <div class="login-box">
+    <h2>ورود پرسنل آزمایشگاه</h2>
+    <form id="loginForm">
+      <input type="text" id="username" placeholder="نام کاربری" required autocomplete="username">
+      <input type="password" id="password" placeholder="رمز عبور" required autocomplete="current-password">
+      <button type="submit">ورود</button>
+      <div class="msg" id="msg"></div>
+    </form>
+    <div class="small">پسورد باید حداقل ۸ کاراکتر باشد. در صورت موفقیت به صفحه‌ی پورتال هدایت می‌شوید.</div>
+  </div>
+
+  <script>
+    (function(){
+      const API = "/api/v1";
+      const form = document.getElementById("loginForm");
+      const msg = document.getElementById("msg");
+
+      function setMsg(t, clr){
+        msg.textContent = t || "";
+        msg.style.color = clr || "red";
+      }
+
+      form.addEventListener("submit", async function(e){
+        e.preventDefault();
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value.trim();
+        if(!username || !password){ setMsg("یوزرنیم و رمز را وارد کنید."); return; }
+        setMsg("در حال بررسی...", "#555");
+
+        try {
+          const res = await fetch(API + "/staff/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ username, password })
+          });
+
+          const data = await res.json();
+          if (res.ok && data.access_token) {
+            setMsg("ورود موفق — در حال انتقال...", "green");
+            // ذخیرهٔ توکن (برای استفاده‌های بعدی)
+            try { localStorage.setItem("staff_token", data.access_token); } catch(_) {}
+            // هدایت به پورتال استاف
+            setTimeout(()=> { window.location.href = "/panel/staff-portal.html"; }, 600);
+          } else {
+            // نشان‌دادن خطای سرور یا پیام برگشتی
+            setMsg(data.detail || data.error || "نام کاربری یا رمز اشتباه است.");
+          }
+        } catch (err) {
+          setMsg("خطا در ارتباط با سرور. دوباره تلاش کن.", "red");
+          console.error(err);
+        }
+      });
+
+      // اگر query param v یا sso اومده باشه، در آینده میشه ازش استفاده کرد — الان نادیده گرفته میشه
+    })();
+  </script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  var pwd = document.querySelector("input[type=password]");
+  if(!pwd) return;
+  var wrap = pwd.parentElement;
+  wrap.classList.add("pw-wrap");
+  var eye = document.createElement("span");
+  eye.className="pw-eye";
+  eye.innerHTML="👁";
+  wrap.appendChild(eye);
+  eye.addEventListener("click", function(){
+    if(pwd.type=="password"){ pwd.type="text"; eye.innerHTML="🙈"; }
+    else { pwd.type="password"; eye.innerHTML="👁"; }
+  });
+});
+</script>
+  <script src="/panel/_staff_lock_enforcer_strict.js?v=1763459233"></script>
+  <script src="/panel/_staff_lock_banner.js?v=1763459247"></script>
+</body>
+</html>

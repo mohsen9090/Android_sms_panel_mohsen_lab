@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>💠 مسیرهای مدیریتی Khoongir Lab</title>
+<style>
+body {
+  background: #0d1117;
+  color: #fff;
+  font-family: 'Vazirmatn', sans-serif;
+  text-align: center;
+  margin: 0;
+  padding: 50px 20px;
+  touch-action: manipulation; /* حذف تأخیر لمس */
+}
+h1 {
+  color: #58a6ff;
+  margin-bottom: 40px;
+  font-size: 22px;
+}
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 25px;
+  max-width: 1000px;
+  margin: auto;
+}
+a.panel-card {
+  display: block;
+  background: #161b22;
+  padding: 25px;
+  border-radius: 10px;
+  border: 1px solid #30363d;
+  transition: all 0.15s ease-in-out;
+  text-decoration: none;
+  color: #fff;
+  font-size: 18px;
+  font-weight: bold;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+a.panel-card:active {
+  background: #1f6feb;
+  transform: scale(0.96);
+  box-shadow: 0 0 25px #58a6ff55;
+}
+.footer {
+  margin-top: 40px;
+  color: #777;
+  font-size: 14px;
+}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  document.body.addEventListener('touchstart', function(){}, {passive:true});
+});
+</script>
+</head>
+<body>
+<h1>💠 مسیرهای مدیریتی Khoongir Lab</h1>
+
+<div class="panel-grid">
+  <a class="panel-card" href="https://clerk.lab.khoongironline.com/panel/clerk-next.html">📋 Clerk Panel</a>
+  <a class="panel-card" href="https://phleb.lab.khoongironline.com/panel/phleb.html">🧪 Phleb Panel</a>
+  <a class="panel-card" href="https://lab.lab.khoongironline.com/panel/lab-next.html">🔬 Lab Panel</a>
+  <a class="panel-card" href="https://admin.lab.khoongironline.com/panel/admin.html">🛠️ Admin Panel</a>
+  <a class="panel-card" href="https://patient.lab.khoongironline.com/panel/patient.html">💙 Patient Panel</a>
+  <a class="panel-card" href="https://admin.lab.khoongironline.com/panel/staff-uploader.html?v=$(date +%Y-%m-%d_%H-%M-%S)">📤 Staff Uploader</a>
+</div>
+
+<div class="footer">
+  Khoongir Lab — Central Admin Portal ©
+</div>
+</body>
+</html>

@@ -1,0 +1,141 @@
+/* notif-final.css - بهینهسازی کامل UI/UX */
+.bell-container {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 99999;
+  font-family: inherit;
+}
+.bell-button {
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1b2636, #223149);
+  color: #ffd700;
+  font-size: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+  cursor: pointer;
+  transition: all 0.25s;
+  position: relative;
+}
+.bell-button:hover {
+  transform: scale(1.05);
+  background: linear-gradient(135deg, #223149, #2d4363);
+}
+.bell-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: #e74c3c;
+  color: white;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #1b2636;
+}
+.bell-panel {
+  display: none;
+  position: absolute;
+  top: 52px;
+  right: 0;
+  width: 320px;
+  max-height: 450px;
+  background: #152238;
+  border: 1px solid #2e4053;
+  border-radius: 10px;
+  color: #eaf2ff;
+  box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+  overflow: auto;
+  z-index: 99999;
+}
+.bell-header {
+  padding: 12px;
+  border-bottom: 1px solid #2e4053;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #1a2942;
+}
+.bell-title {
+  font-size: 15px;
+  font-weight: bold;
+}
+.bell-controls {
+  display: flex;
+  gap: 8px;
+}
+.bell-control-btn {
+  background: transparent;
+  border: none;
+  color: #8aa0bf;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.bell-control-btn:hover {
+  background: #243a5a;
+  color: white;
+}
+.bell-items {
+  max-height: 350px;
+  overflow-y: auto;
+}
+.bell-item {
+  padding: 12px;
+  border-bottom: 1px solid #2e4053;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.bell-item:hover {
+  background: #1b2e4a;
+}
+.bell-item.unread {
+  background: #1b2e4a;
+}
+.bell-item.unread:hover {
+  background: #243a5a;
+}
+.bell-message {
+  line-height: 1.4;
+}
+.bell-time {
+  font-size: 12px;
+  color: #8aa0bf;
+  margin-top: 5px;
+}
+.bell-empty {
+  padding: 20px;
+  text-align: center;
+  color: #8aa0bf;
+}
+.bell-footer {
+  padding: 10px;
+  text-align: center;
+  border-top: 1px solid #2e4053;
+  font-size: 12px;
+  color: #8aa0bf;
+}
+@media (max-width: 480px) {
+  .bell-container {
+    top: 10px;
+    right: 10px;
+  }
+  .bell-panel {
+    width: 90vw;
+    right: -5px;
+  }
+}
+/* تنظیم فاصله برای عنوان صفحه */
+.wrap h1 {
+  padding-right: 60px;
+}

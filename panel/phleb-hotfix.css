@@ -1,0 +1,5 @@
+/* اسکرول نرم موبایل + فضای پایین که کیبورد/نوار مرورگر، محتوا رو نپوشونه */
+html,body{height:100%}
+.wrap{-webkit-overflow-scrolling:touch;padding-bottom:120px}
+/* شناسه خونگیر موقتاً مخفی؛ از localStorage خونده میشه */
+#pid{display:none}

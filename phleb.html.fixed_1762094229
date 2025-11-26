@@ -1,0 +1,23 @@
+    <div id="notif-bell" style="position:fixed;top:15px;right:25px;z-index:9999;">
+      <button id="bell-btn" style="position:relative;background:none;border:none;font-size:26px;">
+        🔔
+        <span id="notif-count" style="position:absolute;top:-5px;right:-10px;background:red;color:white;border-radius:50%;padding:2px 6px;font-size:12px;"></span>
+      </button>
+    </div>
+    <script>
+      async function updateBell() {
+        try {
+          const res = await fetch(`/api/v1/notifications/${P}`);
+          const data = await res.json();
+          const count = data.count || 0;
+          document.getElementById("notif-count").innerText = count > 0 ? count : "";
+        } catch(e) { console.log("notif error", e); }
+      }
+      setInterval(updateBell, 5000);
+      updateBell();
+      document.getElementById("bell-btn").onclick = async () => {
+        await fetch(`/api/v1/notifications/seen/${P}`, { method: "POST" });
+        updateBell();
+      };
+    </script>
+<!DOCTYPE html><html><body><h1>💉 پنل نمونه‌گیر</h1></body></html>

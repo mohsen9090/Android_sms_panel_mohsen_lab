@@ -1,0 +1,1 @@
+/var/www/lab.claude24/bell_force_global.js

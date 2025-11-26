@@ -1,0 +1,20 @@
+<!doctype html><html lang="fa" dir="rtl"><head>
+  <meta charset="utf-8"><meta charset="utf-8">
+<title>آزمایشگاه (Lab3)</title>
+<link rel="stylesheet" href="/panel/_fancy_v2.css?v=1760336504">
+<style>.fadein{animation:fadeIn .7s ease;}@keyframes fadeIn{from{opacity:0;}to{opacity:1;}}</style>
+</head><body>
+<h1>🔬 اپراتور آزمایشگاه (Lab3)</h1>
+<div class="card fadein">
+  <h3>⚗️ نمونههای در حال بررسی</h3>
+  <table class="table" id="tbl"><tr><th>کد پذیرش</th><th>وضعیت</th><th>نتیجه</th></tr>
+  <tr><td>ADM0001</td><td>درحال بررسی</td><td>-</td></tr>
+  <tr><td>ADM0002</td><td>تکمیل</td><td>نرمال</td></tr>
+  </table>
+  <button onclick="toast('✅ نتیجه ذخیره شد')">ثبت نتیجه جدید</button>
+  <div id="toast" class="toast"></div>
+</div>
+<script>
+function toast(m,ok=true){const t=document.getElementById('toast');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1500);}
+</script>
+</body></html>

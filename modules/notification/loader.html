@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="fa">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لودر نوتیفیکیشن</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            background-color: #152238;
+            color: white;
+            text-align: center;
+            padding: 20px;
+            direction: rtl;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background-color: #1e2c3e;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+        }
+        button {
+            background-color: #2c6fff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #1c5be0;
+        }
+        .notification {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #243a5a;
+            border-radius: 8px;
+            text-align: right;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>سیستم نوتیفیکیشن</h1>
+        <p>این صفحه برای تست سیستم نوتیفیکیشن استفاده میشود.</p>
+        
+        <div>
+            <button id="test-btn">نمایش نوتیفیکیشن تست</button>
+            <button id="install-btn">نصب در پنلها</button>
+        </div>
+        
+        <div id="notification" class="notification" style="display: none;">
+            <b>پیام نوتیفیکیشن</b>
+            <div id="notif-content">محتوای پیام اینجا نمایش داده میشود</div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('test-btn').addEventListener('click', function() {
+            var notification = document.getElementById('notification');
+            var content = document.getElementById('notif-content');
+            content.textContent = 'تست نوتیفیکیشن موفق! ساعت: ' + new Date().toLocaleTimeString('fa-IR');
+            notification.style.display = 'block';
+        });
+        
+        document.getElementById('install-btn').addEventListener('click', async function() {
+            try {
+                const response = await fetch('/modules/notification/install.php', {
+                    method: 'POST'
+                });
+                const result = await response.json();
+                
+                var notification = document.getElementById('notification');
+                var content = document.getElementById('notif-content');
+                
+                if (result.success) {
+                    content.textContent = 'نصب موفق: ' + result.message;
+                } else {
+                    content.textContent = 'خطا: ' + result.message;
+                }
+                
+                notification.style.display = 'block';
+            } catch (error) {
+                var notification = document.getElementById('notification');
+                var content = document.getElementById('notif-content');
+                content.textContent = 'خطا در ارتباط با سرور: ' + error.message;
+                notification.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پنل ادمین - آزمایشگاه</title>
+<style>
+body{font-family:sans-serif;background:#0f1720;color:#e6eef8;padding:20px}
+.container{max-width:980px;margin:0 auto}
+.card{background:#0b1220;border-radius:10px;padding:18px;margin:12px 0;border:1px dashed #223}
+h2{margin:0 0 10px}
+input,select,button{padding:10px;border-radius:8px;border:1px solid #203040;background:#07101a;color:#fff}
+button{cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+td,th{padding:8px;border-bottom:1px solid #1b2a3a;text-align:center}
+.small{font-size:13px;color:#90a0b0}
+.success{color:#6fe3a1}
+.error{color:#ff8a8a}
+</style>
+</head>
+<body>
+<div class="container">
+  <h2>پنل ادمین - مدیریت آزمایشگاهها & کاربران</h2>
+
+  <div class="card">
+    <h3>ایجاد آزمایشگاه جدید</h3>
+    <input id="lab_name" placeholder="نام آزمایشگاه">
+    <button id="create_lab">ساخت</button>
+    <p class="small">توجه: فقط با کلید ادمین مجاز به عملیات هستید.</p>
+  </div>
+
+  <div class="card">
+    <h3>فهرست آزمایشگاهها</h3>
+    <div id="labs_list">در حال بارگذاری...</div>
+  </div>
+
+  <div class="card">
+    <h3>ساخت حساب کارمند برای یک آزمایشگاه</h3>
+    <select id="sel_lab"><option value="">ابتدا یک آزمایشگاه انتخاب کن</option></select><br><br>
+    <input id="staff_username" placeholder="نام کاربری"><br><br>
+    <input id="staff_password" placeholder="رمز عبور"><br><br>
+    <button id="create_staff">ساخت کارمند</button>
+    <div id="staff_result"></div>
+  </div>
+
+  <div class="card">
+    <h3>فهرست کارمندان</h3>
+    <div id="staff_list">در حال بارگذاری...</div>
+  </div>
+
+  <p class="small">لینک uploader (بدون تغییر): <a style="color:#7fd3ff" href="https://admin.lab.khoongironline.com/panel/staff-uploader.html?v=TIMESTAMP" target="_blank">Staff uploader</a></p>
+</div>
+
+<script>
+const ADMIN_KEY = prompt("لطفا کلید ادمین را وارد کن (x-admin-key):");
+if(!ADMIN_KEY){ alert("نیاز به کلید ادمین است"); }
+
+async function api(path, opts={}){
+  const headers = opts.headers||{};
+  headers["x-admin-key"] = ADMIN_KEY;
+  const res = await fetch(path, {...opts, headers});
+  const data = await res.json().catch(()=>null);
+  return {ok: res.ok, status: res.status, data};
+}
+
+async function loadLabs(){
+  const r = await api("/api/v1/admin/labs/list");
+  const div = document.getElementById("labs_list");
+  const sel = document.getElementById("sel_lab");
+  sel.innerHTML = '<option value="">ابتدا انتخاب کن</option>';
+  if(r.ok && r.data && r.data.labs){
+    const rows = r.data.labs;
+    let html = '<table><tr><th>#</th><th>نام</th><th>فعال</th><th>ایجاد</th><th>عملیات</th></tr>';
+    rows.forEach(l=>{
+      html += `<tr><td>${l.id}</td><td>${l.name}</td><td>${l.is_active? "بلی":"خیر"}</td><td>${l.created_at}</td>
+        <td>
+          <button onclick="toggleActive(${l.id}, ${l.is_active ? 0 : 1})">${l.is_active? "غیرفعال کن":"فعال کن"}</button>
+        </td></tr>`;
+      sel.innerHTML += `<option value="${l.id}">${l.name} [${l.id}] ${l.is_active? "●":"○"}</option>`;
+    });
+    html += "</table>";
+    div.innerHTML = html;
+  } else {
+    div.innerHTML = '<span class="error">خطا در بارگذاری آزمایشگاهها</span>';
+  }
+}
+
+async function toggleActive(id, want){
+  const r = await api("/api/v1/admin/labs/set_active", {method:"POST", body: new URLSearchParams({lab_id:id,is_active:want})});
+  if(r.ok) { loadLabs(); loadStaff(); }
+  else alert("خطا");
+}
+
+document.getElementById("create_lab").addEventListener("click", async ()=>{
+  const name = document.getElementById("lab_name").value.trim();
+  if(!name) return alert("نام وارد کن");
+  const r = await api("/api/v1/admin/labs/add", {method:"POST", body: new URLSearchParams({name})});
+  if(r.ok && r.data.ok){ alert("ساخته شد: "+r.data.lab_id); loadLabs(); }
+  else alert("خطا در ساخت");
+});
+
+document.getElementById("create_staff").addEventListener("click", async ()=>{
+  const lab = document.getElementById("sel_lab").value;
+  const user = document.getElementById("staff_username").value.trim();
+  const pass = document.getElementById("staff_password").value;
+  if(!lab || !user || !pass) return alert("همه فیلدها لازم است");
+  const r = await api("/api/v1/admin/staff/add", {method:"POST", body: new URLSearchParams({lab_id:lab, username:user, password:pass})});
+  const box = document.getElementById("staff_result");
+  if(r.ok && r.data.ok){ box.innerHTML = "<span class='success'>کارمند ساخته شد: id="+r.data.user_id+"</span>"; loadStaff(); }
+  else box.innerHTML = "<span class='error'>خطا در ساخت کارمند</span>";
+});
+
+async function loadStaff(){
+  const r = await api("/api/v1/admin/staff/list");
+  const div = document.getElementById("staff_list");
+  if(r.ok && r.data.staff){
+    let html = '<table><tr><th>#</th><th>lab</th><th>username</th><th>active</th><th>created</th></tr>';
+    r.data.staff.forEach(u=>{
+      html += `<tr><td>${u.id}</td><td>${u.lab_id}</td><td>${u.username}</td><td>${u.is_active? "بلی":"خیر"}</td><td>${u.created_at}</td></tr>`;
+    });
+    html += "</table>";
+    div.innerHTML = html;
+  } else div.innerHTML = '<span class="error">خطا در بارگذاری کارمندان</span>';
+}
+
+loadLabs();
+loadStaff();
+</script>
+</body>
+</html>

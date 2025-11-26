@@ -1,0 +1,8 @@
+<resources>
+  <string name="app_name">LAB24 • Hub</string>
+  <string name="open_patient">پنل بیمار</string>
+  <string name="open_clerk">پنل منشی</string>
+  <string name="open_phleb">پنل خون‌گیر</string>
+  <string name="open_lab">پنل آزمایشگاه</string>
+  <string name="open_admin">پنل مدیریت</string>
+</resources>

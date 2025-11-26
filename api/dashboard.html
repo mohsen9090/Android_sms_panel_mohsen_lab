@@ -1,0 +1,55 @@
+
+    <html lang="fa" dir="rtl">
+    <head>
+        <meta charset="utf-8">
+        <title>📊 داشبورد گرافیکی آزمایشگاه</title>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <style>
+            body { background:#f8f9fa; }
+            .chart-container { width: 320px; margin:auto; }
+        </style>
+    </head>
+    <body class="p-4">
+        <h3 class="text-center mb-4">📈 داشبورد گرافیکی آزمایشگاه</h3>
+
+        <div class="row text-center mb-4">
+            <div class="col"><div class="card p-3"><b>کل:</b> 28</div></div>
+            <div class="col"><div class="card p-3 bg-success-subtle"><b>انجامشده:</b> 3</div></div>
+            <div class="col"><div class="card p-3 bg-warning-subtle"><b>در انتظار:</b> 25</div></div>
+        </div>
+
+        <div class="chart-container mb-4">
+            <canvas id="statusChart"></canvas>
+        </div>
+
+        <h5>🧪 فهرست آخرین پذیرشها</h5>
+        <table class="table table-bordered table-sm table-striped">
+        <thead class="table-dark">
+        <tr><th>کد</th><th>نام</th><th>تستها</th><th>وضعیت</th><th>Lab ID</th><th>تاریخ</th></tr>
+        </thead><tbody><tr class='table-warning'><td>None</td><td>Ali Test</td><td>Blood</td><td>pending</td><td>1</td><td>2025-11-02 12:43:10</td></tr><tr class='table-success'><td>ADM0027</td><td>محمد  ی</td><td>T</td><td>completed</td><td>1</td><td>2025-10-21 21:28:31</td></tr><tr class='table-warning'><td>ADM0026</td><td>محسن  بنی هاشمی </td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 21:15:53</td></tr><tr class='table-warning'><td>ADM0025</td><td>م ب</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 21:10:50</td></tr><tr class='table-warning'><td>ADM0024</td><td>م ب</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 21:08:18</td></tr><tr class='table-warning'><td>ADM0023</td><td>م ب</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 21:07:37</td></tr><tr class='table-warning'><td>ADM0022</td><td>کارت تستی</td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 21:06:54</td></tr><tr class='table-warning'><td>ADM0021</td><td>م ب</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 21:02:48</td></tr><tr class='table-warning'><td>ADM0020</td><td>م ب</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 21:01:29</td></tr><tr class='table-warning'><td>ADM0019</td><td>ج ج</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 20:57:33</td></tr><tr class='table-warning'><td>ADM0018</td><td>محسن هاشمی</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 20:56:57</td></tr><tr class='table-warning'><td>ADM0017</td><td>محسن هاشمی</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 20:56:08</td></tr><tr class='table-warning'><td>ADM0016</td><td>محسن هاشمی</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 20:53:27</td></tr><tr class='table-warning'><td>ADM0015</td><td>محسن هاشمی</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 20:53:19</td></tr><tr class='table-warning'><td>ADM0014</td><td>محسن هاشمی</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 20:50:13</td></tr><tr class='table-warning'><td>ADM0013</td><td>محسن ب</td><td>T</td><td>pending</td><td>1</td><td>2025-10-21 20:43:10</td></tr><tr class='table-warning'><td>ADM0012</td><td>نوتیف تستی</td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 20:41:45</td></tr><tr class='table-warning'><td>ADM0011</td><td>حسین نمونه</td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 20:39:06</td></tr><tr class='table-warning'><td>ADM0010</td><td>علی نمونه</td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 20:36:59</td></tr><tr class='table-success'><td>ADM0009</td><td>قفل تستی</td><td>CBC</td><td>completed</td><td>1</td><td>2025-10-21 20:31:02</td></tr><tr class='table-warning'><td>ADM0008</td><td>قفل تستی</td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 20:28:56</td></tr><tr class='table-warning'><td>ADM0007</td><td>محسن بنی هاشمی</td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 20:23:02</td></tr><tr class='table-success'><td>ADM0006</td><td>محسن بنی هاشمی</td><td>CBC</td><td>completed</td><td>1</td><td>2025-10-21 20:19:02</td></tr><tr class='table-warning'><td>ADM0005</td><td>محسن بنی هاشمی</td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 20:08:30</td></tr><tr class='table-warning'><td>ADM0004</td><td>تست آپلود</td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 20:07:10</td></tr><tr class='table-warning'><td>ADM0003</td><td>تست فرم</td><td>CBC, ESR</td><td>pending</td><td>1</td><td>2025-10-21 20:07:02</td></tr><tr class='table-warning'><td>ADM0002</td><td>تست آپلود</td><td>CBC</td><td>pending</td><td>1</td><td>2025-10-21 19:51:26</td></tr><tr class='table-warning'><td>ADM0001</td><td>تست فرم</td><td>CBC, ESR</td><td>pending</td><td>1</td><td>2025-10-21 19:51:17</td></tr></tbody></table>
+
+        <script>
+            const ctx = document.getElementById('statusChart');
+            const data = {
+                labels: ["Completed", "Pending"],
+                datasets: [{
+                    data: [3, 25],
+                    backgroundColor: ["#28a745", "#ffc107"],
+                    borderWidth: 1
+                }]
+            };
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: data,
+                options: {
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        </script>
+    </body></html>
+    

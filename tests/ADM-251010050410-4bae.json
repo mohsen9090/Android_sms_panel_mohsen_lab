@@ -1,0 +1,8 @@
+{
+  "patient": {"name": "Ali Rezayi", "age": 31, "gender": "M"},
+  "tests": [
+    {"code": "HB", "name_fa": "هموگلوبین", "result": "13.6", "unit": "g/dL", "normal_range": "13.0-17.0"},
+    {"code": "WBC", "name_fa": "گلبول سفید", "result": "7.8", "unit": "10^3/uL", "normal_range": "4.0-10.0"},
+    {"code": "PLT", "name_fa": "پلاکت", "result": "245", "unit": "10^3/uL", "normal_range": "150-400"}
+  ]
+}

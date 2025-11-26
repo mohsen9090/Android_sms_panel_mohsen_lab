@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>ورود ادمین | Lab24</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body {
+    background:#f0f4ff;
+    font-family: sans-serif;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    height:100vh;
+    margin:0;
+}
+.login-box {
+    background:white;
+    padding:30px;
+    border-radius:10px;
+    box-shadow:0 0 12px rgba(0,0,0,.2);
+    width:320px;
+    text-align:center;
+}
+input {
+    width:100%;
+    padding:10px;
+    margin:8px 0;
+    border-radius:6px;
+    border:1px solid #aaa;
+    font-size:16px;
+}
+button {
+    width:100%;
+    padding:12px;
+    background:#005cff;
+    border:none;
+    color:white;
+    font-size:16px;
+    border-radius:6px;
+    cursor:pointer;
+}
+button:hover { background:#0041bb; }
+</style>
+</head>
+
+<body>
+
+<div class="login-box">
+  <h2>ورود مدیر</h2>
+  <form id="loginForm">
+      <input id="username" type="text" placeholder="نام کاربری" required>
+      <input id="password" type="password" placeholder="رمز عبور" required>
+      <button type="submit">ورود</button>
+  </form>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("loginForm");
+
+    form.addEventListener("submit", async function(e) {
+        e.preventDefault();
+
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value.trim();
+
+        if (!username || !password) {
+            alert("⚠️ لطفاً نام کاربری و رمز عبور را وارد کنید");
+            return;
+        }
+
+        const body = new URLSearchParams();
+        body.append("username", username);
+        body.append("password", password);
+
+        try {
+            const res = await fetch("/api/v1/admin/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: body.toString()
+            });
+
+            const data = await res.json();
+
+            if (data.access_token) {
+                localStorage.setItem("admin_token", data.access_token);
+                localStorage.setItem("admin_user", username);
+
+                // ✅ مسیر صحیح داشبورد
+                window.location.href = "/panel/admin-dashboard.html";
+            } else {
+                alert("❌ ورود ناموفق");
+            }
+
+        } catch (err) {
+            console.error(err);
+            alert("🚫 خطا در اتصال به سرور");
+        }
+    });
+});
+</script>
+
+</body>
+</html>

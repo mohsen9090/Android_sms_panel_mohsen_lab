@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پرونده بیمار — Read-Only</title>
+<style>
+  body{font-family: Vazirmatn, Tahoma, sans-serif;background:linear-gradient(135deg,#007bff,#00bcd4);color:#fff;margin:0;min-height:100vh}
+  .wrap{max-width:720px;margin:6vh auto;padding:24px}
+  .card{background:rgba(255,255,255,0.12);padding:22px;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,0.15)}
+  h1{margin:0 0 14px 0;text-align:center;font-size:26px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+  input[type=text]{padding:10px;border-radius:8px;border:none;width:220px;text-align:center}
+  button{padding:10px 16px;border-radius:8px;border:none;cursor:pointer}
+  .btn-green{background:#00e676;color:#000}
+  .btn-blue{background:#039be5;color:#fff}
+  .btn-light{background:rgba(255,255,255,0.18);color:#fff}
+  .timeline{margin-top:18px;background:rgba(0,0,0,0.08);padding:12px;border-radius:8px;color:#fff;max-height:320px;overflow:auto}
+  .item{padding:8px;border-bottom:1px dashed rgba(255,255,255,0.06);font-size:14px}
+  .meta{opacity:.85;font-size:12px}
+  a.link{color:#cbe9ff;text-decoration:underline}
+  .small{font-size:13px;opacity:.9}
+  .center{display:flex;justify-content:center}
+  .hint{font-size:13px;opacity:.88;margin-top:8px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="loginCard">
+    <h1>ورود بیمار 🔐</h1>
+    <div class="row">
+      <input id="code" placeholder="کد پذیرش (مثلاً ADM0017)">
+      <input id="nid" placeholder="کد ملی">
+    </div>
+    <div class="row center">
+      <button id="btnLogin" class="btn-green">ورود</button>
+    </div>
+    <div class="hint">ورود فقط در مرورگر محلی ذخیره می‌شود — هیچ نوشتنی به مرکزی انجام نمی‌شود.</div>
+  </div>
+
+  <div class="card" id="mainCard" style="display:none">
+    <h1>پرونده بیمار</h1>
+    <div class="small center">کد پذیرش: <strong id="showCode"></strong></div>
+
+    <div style="margin-top:12px" class="center">
+      <!-- لینک‌های خواندنی از مرکزی (GET فقط) -->
+      <button id="viewCard" class="btn-blue" style="margin-right:8px">📄 مشاهده کارت پذیرش (مرکزی)</button>
+      <button id="viewResult" class="btn-light">📥 مشاهده نتیجه (مرکزی)</button>
+    </div>
+
+    <div style="margin-top:14px" class="center">
+      <!-- آپلود محلی (فقط ذخیره لوکال و اضافه به تایم‌لاین) -->
+      <label class="btn-green" style="cursor:pointer;padding:10px 14px;border-radius:8px">
+        ⬆️ آپلود کارت شناسایی (لوکال)
+        <input id="uploadCard" type="file" accept=".png,.jpg,.jpeg,.pdf" style="display:none">
+      </label>
+
+      <button id="saveLoc" class="btn-light" style="margin-left:8px">📡 ارسال موقعیت (لوکال)</button>
+    </div>
+
+    <div class="hint">فایل آپلود شده در مرورگر ذخیره می‌شود و در تایم‌لاین شخصی بیمار نشان داده می‌شود. (بدون ارسال به مرکزی)</div>
+
+    <div class="timeline" id="timeline">
+      <!-- آیتم‌های تایم‌لاین -->
+    </div>
+
+    <div class="center" style="margin-top:12px">
+      <button id="logout" class="btn-light">خروج</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const clerkBase = 'https://clerk.lab.khoongironline.com/uploads'; // فقط خواندن
+  const LS_PREFIX = 'patient_local_v1_'; // key prefix
+
+  const el = {
+    loginCard: document.getElementById('loginCard'),
+    mainCard: document.getElementById('mainCard'),
+    code: document.getElementById('code'),
+    nid: document.getElementById('nid'),
+    btnLogin: document.getElementById('btnLogin'),
+    showCode: document.getElementById('showCode'),
+    viewCard: document.getElementById('viewCard'),
+    viewResult: document.getElementById('viewResult'),
+    uploadCard: document.getElementById('uploadCard'),
+    saveLoc: document.getElementById('saveLoc'),
+    timeline: document.getElementById('timeline'),
+    logout: document.getElementById('logout'),
+  };
+
+  let session = null;
+
+  function now(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+' '+d.toTimeString().split(' ')[0]; }
+
+  function lsKey(code){ return LS_PREFIX + (code || 'anon'); }
+  function loadTimeline(code){
+    const k = lsKey(code);
+    try{
+      const raw = localStorage.getItem(k);
+      return raw ? JSON.parse(raw) : [];
+    }catch(e){ return []; }
+  }
+  function saveTimeline(code, arr){
+    try{ localStorage.setItem(lsKey(code), JSON.stringify(arr)); }catch(e){}
+  }
+  function pushEvent(code, text){
+    const t = loadTimeline(code);
+    t.unshift({time: now(), text: text});
+    saveTimeline(code, t);
+    renderTimeline(code);
+  }
+  function renderTimeline(code){
+    const items = loadTimeline(code);
+    el.timeline.innerHTML = items.map((it, idx)=> '<div class="item"><div class="meta">#'+(items.length-idx)+' • '+it.time+'</div><div>'+ (it.text||'') +'</div></div>').join('') || '<div class="item">تایم‌لاین شما خالی است.</div>';
+  }
+
+  function setSession(code,nid){
+    session = {code: code, nid: nid};
+    el.showCode.textContent = code;
+    el.loginCard.style.display = 'none';
+    el.mainCard.style.display = 'block';
+    renderTimeline(code);
+  }
+  function clearSession(){
+    session = null;
+    el.loginCard.style.display = 'block';
+    el.mainCard.style.display = 'none';
+    el.code.value = '';
+    el.nid.value = '';
+  }
+
+  // login: فقط ذخیره محلی؛ هیچ درخواست به مرکزی انجام نمیشه
+  el.btnLogin.addEventListener('click', ()=>{
+    const c = (el.code.value || '').trim();
+    const n = (el.nid.value || '').trim();
+    if(!c || !n){ alert('کد پذیرش و کد ملی را وارد کنید.'); return; }
+    // ذخیره کوچک برای دسترسی بعدی (localStorage)
+    localStorage.setItem('patient_last', JSON.stringify({code:c,nid:n}));
+    setSession(c,n);
+    pushEvent(c, 'ورود با کد پذیرش: ' + c);
+  });
+
+  // بارگذاری خودکار اگر session در localStorage هست
+  (function auto(){
+    try{
+      const raw = localStorage.getItem('patient_last'); if(!raw) return;
+      const s = JSON.parse(raw);
+      if(s && s.code){ setSession(s.code, s.nid || ''); }
+    }catch(e){}
+  })();
+
+  // مشاهده کارت پذیرش (GET از مرکزی — فقط باز در تب جدید)
+  el.viewCard.addEventListener('click', ()=>{
+    if(!session) return alert('ابتدا وارد شوید');
+    // فرض مسیر ثابت: /uploads/cards/ADMxxx_card.pdf
+    const code = session.code.replace(/[^A-Za-z0-9_-]/g,''); // sanitize
+    const url = clerkBase + '/cards/' + encodeURIComponent(code) + '_card.pdf';
+    window.open(url, '_blank');
+    pushEvent(session.code, 'کلیک برای مشاهده کارت پذیرش (مرکزی): ' + url);
+  });
+
+  // مشاهده نتیجه (GET از مرکزی)
+  el.viewResult.addEventListener('click', ()=>{
+    if(!session) return alert('ابتدا وارد شوید');
+    const code = session.code.replace(/[^A-Za-z0-9_-]/g,'');
+    const url = clerkBase + '/results/' + encodeURIComponent(code) + '_result.pdf';
+    window.open(url, '_blank');
+    pushEvent(session.code, 'کلیک برای مشاهده نتیجه (مرکزی): ' + url);
+  });
+
+  // آپلود کارت شناسایی — ذخیره در localStorage به عنوان dataURL (فقط نشان و دانلود محلی)
+  el.uploadCard.addEventListener('change', async (ev)=>{
+    if(!session) return alert('ابتدا وارد شوید');
+    const f = ev.target.files[0];
+    if(!f) return;
+    // limit: 2MB برای جلوگیری از پر شدن localStorage
+    if(f.size > 2*1024*1024){
+      if(!confirm('فایل بزرگتر از 2MB است و ممکن است در بعضی مرورگرها ذخیره نشود. ادامه؟')) return;
+    }
+    const reader = new FileReader();
+    reader.onload = function(){ 
+      try{
+        const data = reader.result; // data URL
+        // ذخیره به صورت آرایه‌ای از فایل‌ها در localStorage
+        const TL = loadTimeline(session.code);
+        TL.unshift({ time: now(), text: 'آپلود کارت شناسایی (لوکال): ' + f.name, file: {name: f.name, type: f.type, data: data} });
+        saveTimeline(session.code, TL);
+        renderTimeline(session.code);
+        alert('فایل در مرورگر شما ذخیره شد و در تایم‌لاین نمایش داده شد.');
+      }catch(e){ alert('خطا در ذخیره فایل: ' + e.message); }
+    };
+    reader.onerror = function(){ alert('خطا در خواندن فایل'); };
+    reader.readAsDataURL(f);
+    // پاک کردن input برای امکان آپلود مجدد همان فایل
+    ev.target.value = '';
+  });
+
+  // موقعیت عددی — ذخیره در تایم‌لاین لوکال
+  el.saveLoc.addEventListener('click', ()=>{
+    if(!session) return alert('ابتدا وارد شوید');
+    if(!navigator.geolocation) return alert('موقعیت‌یاب مرورگر پشتیبانی نمیشه.');
+    el.saveLoc.disabled = true;
+    el.saveLoc.textContent = '📡 در حال گرفتن موقعیت...';
+    navigator.geolocation.getCurrentPosition(function(pos){
+      const lat = pos.coords.latitude.toFixed(6);
+      const lng = pos.coords.longitude.toFixed(6);
+      pushEvent(session.code, 'موقیعت ثبت شد: ' + lat + ',' + lng);
+      alert('موقعیت ثبت شد: ' + lat + ',' + lng);
+      el.saveLoc.disabled = false;
+      el.saveLoc.textContent = '📡 ارسال موقعیت (لوکال)';
+    }, function(err){
+      alert('خطا در دسترسی به موقعیت: ' + (err.message || err.code));
+      el.saveLoc.disabled = false;
+      el.saveLoc.textContent = '📡 ارسال موقعیت (لوکال)';
+    }, {timeout:9000});
+  });
+
+  // خروج
+  el.logout.addEventListener('click', ()=>{
+    if(session){ pushEvent(session.code, 'خروج کاربر'); }
+    localStorage.removeItem('patient_last');
+    clearSession();
+  });
+
+})();
+</script>
+</body>
+</html>

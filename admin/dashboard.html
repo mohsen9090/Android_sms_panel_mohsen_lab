@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>🚀 Admin Dashboard | LaunchPanel</title>
+  <link rel="stylesheet" href="/shared/css/style.css">
+  <script src="/shared/js/logic.js" defer></script>
+  <style>
+    .toolbar { margin: 30px; }
+    .btn {
+      background: #5c2aff;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      margin: 5px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn:hover { background: #7d4aff; }
+    #app-content { margin-top: 30px; }
+  </style>
+</head>
+<body>
+  <h1>🚀 LaunchPanel Admin Dashboard</h1>
+  <div class="toolbar">
+    <button class="btn" data-action="dashboard">📊 داشبورد</button>
+    <button class="btn" data-action="tests">🔬 آزمایشها</button>
+    <button class="btn" data-action="patients">🧍 بیماران</button>
+    <button class="btn" data-action="reports">📑 گزارشات</button>
+  </div>
+  <div id="app-content">
+    <p>در حال بارگذاری...</p>
+  </div>
+</body>
+</html>

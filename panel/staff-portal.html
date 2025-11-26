@@ -1,0 +1,119 @@
+<!doctype html><html lang="fa" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پرتال کارمند آزمایشگاه</title>
+<link rel="stylesheet" href="/panel/admin.css?v=1762236903">
+<link rel="stylesheet" href="/panel/_shared.css">
+</head><body>
+<div class="wrap">
+  <div class="card"><h1>پرتال کارمند آزمایشگاه</h1><div class="small">مشاهده پذیرشها، آپلود نتیجه و کارت شناسایی</div></div>
+  <div class="card">
+    <div class="grid">
+      <input id="q" placeholder="جستجو: ADM/نام/کدملی…">
+      <select id="st"><option value="">همه وضعیتها</option><option>sent_to_lab</option><option>registered</option><option>processing</option><option>completed</option><option>returned</option></select>
+    </div>
+    <div style="margin-top:8px;display:flex;gap:8px">
+      <button class="btn" id="apply">اعمال</button>
+      <button class="btn secondary" id="reload">بازخوانی</button>
+    </div>
+  </div>
+  <div id="list"></div>
+</div>
+<script>
+const API='/api/v1', listBox=document.getElementById('list');
+async function fetchAdmissions(p){const q=new URLSearchParams(p||{});q.append('_',Date.now());const r=await fetch(API+'/admissions?'+q.toString(),{cache:'no-store'});const j=await r.json().catch(()=>({}));return j.admissions||[]}
+function TL(items){return '<div class="thread">'+((items||[]).map(it=>it.type==='msg'?'🗨️ '+it.role+' • '+it.created_at+' — '+(it.text||''):'📎 '+it.role+' • '+it.created_at+' — <a class="link" target="_blank" href="/'+it.file_path+'">'+(it.kind||'file')+'</a>').join('<br>')||'—')+'</div>'}
+async function loadTL(id,box){try{const r=await fetch(API+'/thread?'+new URLSearchParams({admission_id:id}),{cache:'no-store'});const j=await r.json().catch(()=>({items:[]}));box.innerHTML=TL(j.items||[])}catch(e){box.innerHTML=TL([])}}
+function render(list){listBox.innerHTML=''; if(!list.length){listBox.innerHTML='<div class="card">موردی یافت نشد.</div>'; return;}
+  list.forEach(a=>{const el=document.createElement('div'); el.className='card';
+    el.innerHTML='<div><span class="badge">'+(a.adm_code||a.admission_code||'')+'</span> — <span class="badge">'+(a.status||'')+'</span>'
+      +(a.file_path?' • <a class="link" target="_blank" href="/'+a.file_path+'">کارت</a>':'')+(a.result_pdf?' • <a class="link" target="_blank" href="/'+a.result_pdf+'">نتیجه</a>':'')+'</div>'
+      +'<div class="grid"><div><div class="small">نام</div>'+((a.first_name||'')+' '+(a.last_name||''))+'</div><div><div class="small">کد ملی</div><div>'+((a.national_id||'—'))+'</div></div></div>'
+      +'<div style="margin-top:8px"><label class="btn secondary" style="padding:8px 10px;cursor:pointer"><input type="file" class="uRes" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp">آپلود نتیجه</label>'
+      +'<label class="btn secondary" style="padding:8px 10px;cursor:pointer"><input type="file" class="uID" style="display:none" accept=".png,.jpg,.jpeg,.webp,.pdf">آپلود کارت شناسایی</label></div>'
+      +'<div class="small" style="margin-top:6px">تایملاین</div><div class="boxTl">—</div>';
+    const uRes=el.querySelector('.uRes'), uID=el.querySelector('.uID'), boxTl=el.querySelector('.boxTl');
+    uRes.onchange=async()=>{const f=uRes.files[0]; if(!f) return; const fd=new FormData(); fd.append('admission_id',a.id); fd.append('operator_id','EMP'); fd.append('result_pdf',f); await fetch(API+'/lab/complete',{method:'POST',body:fd}); loadTL(a.id,boxTl)};
+    uID.onchange=async()=>{const f=uID.files[0]; if(!f) return; const fd=new FormData(); fd.append('admission_id',a.id); fd.append('role','lab'); fd.append('kind','staff_id'); fd.append('file',f); await fetch(API+'/attach/upload',{method:'POST',body:fd}); loadTL(a.id,boxTl)};
+    listBox.appendChild(el); loadTL(a.id,boxTl);
+  });
+}
+async function doSync(){const q=(document.getElementById('q').value||'').trim(); const st=(document.getElementById('st').value||''); const list=await fetchAdmissions({q,status:st}); render(list)}
+document.getElementById('apply').onclick=doSync; document.getElementById('reload').onclick=doSync; doSync();
+</script>
+<!-- STAFF_TIMELINE_PATCH_START -->
+<script>
+(function(){
+
+  function patchOne(box){
+    try{
+      const tl =
+        box.querySelector(".boxTl") ||
+        box.querySelector(".timeline-box") ||
+        box.querySelector(".timeline");
+
+      if(!tl) return;
+
+      if(tl.dataset.staffPatched === "1") return;
+      tl.dataset.staffPatched = "1";
+
+      // پنهان سازی اولیه
+      tl.style.display = "none";
+
+      // ساخت دکمه
+      const btn = document.createElement("button");
+      btn.innerText = "نمایش تایم‌لاین ⬇️";
+      btn.style.cssText = `
+        width:100%;
+        margin:8px 0;
+        padding:10px;
+        background:#1e1e2e;
+        color:#eaf4ff;
+        border:1px solid #334;
+        border-radius:8px;
+        cursor:pointer;
+        font-size:14px;
+      `;
+
+      let open = false;
+      function apply(){
+        tl.style.display = open ? "block" : "none";
+        btn.innerText = open ? "بستن تایم‌لاین ⬆️" : "نمایش تایم‌لاین ⬇️";
+      }
+      apply();
+
+      btn.onclick = ()=>{ open = !open; apply(); };
+
+      tl.parentNode.insertBefore(btn, tl);
+
+    }catch(e){}
+  }
+
+  function scan(){
+    document.querySelectorAll(".adm, .admission-box, .card, .thread")
+      .forEach(patchOne);
+  }
+
+  // اجرای اولیه
+  document.addEventListener("DOMContentLoaded", ()=>setTimeout(scan,400));
+
+  // MutationObserver برای لیست جدید
+  const list = document.getElementById("list");
+  if(list){
+    const obs = new MutationObserver(()=>scan());
+    obs.observe(list, {childList:true, subtree:true});
+  }
+
+  // بعد از اعمال/جستجو
+  document.addEventListener("click", e=>{
+    if(e.target.matches("button") &&
+       /اعمال|بازخوانی|جستجو/.test(e.target.innerText))
+    {
+      setTimeout(scan,600);
+    }
+  });
+
+})();
+</script>
+<!-- STAFF_TIMELINE_PATCH_END -->
+  <script src="/panel/_staff_lock_enforcer_strict.js?v=1763459233"></script>
+<script src="/panel/_staff_lock_banner.js?v=1763459247"></script>

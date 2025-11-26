@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="fa" dir="rtl"><head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0;url=/panel/phleb-info.html">
+<title>در حال انتقال…</title>
+<script>
+  // حذف کوئریاسترینگ و انتقال نرم
+  (function(){
+    try{
+      var u=new URL(location.href);
+      history.replaceState({},document.title,u.origin+u.pathname);
+    }catch(e){}
+    location.replace('/panel/phleb-info.html');
+  })();
+</script>
+</head><body></body></html>

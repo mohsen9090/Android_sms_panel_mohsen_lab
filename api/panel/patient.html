@@ -1,0 +1,43 @@
+<!doctype html><html lang="fa" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/><meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="0"/>
+<title>LAB24 • Patient</title>
+<link rel="stylesheet" href="/panel/_shared.css?v=1760357263"></head>
+<body><div class="wrap">
+<h1>پنل بیمار</h1>
+<div class="card">
+  <div class="grid">
+    <input id="adm" placeholder="کد پذیرش (ADM0007)">
+    <input id="nid" class="num" placeholder="کد ملی ۱۰ رقمی" inputmode="numeric" maxlength="10">
+  </div>
+  <div class="btn-row" style="margin-top:10px"><button id="go">نمایش</button></div>
+</div>
+<div id="box"></div>
+</div>
+<script>
+const API='/api/v1';
+const faDate=s=>{try{const d=new Date(((s||'').replace(' ','T')+'Z'));return new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeStyle:'short'}).format(d);}catch(e){return s||'—'}};
+const qs=new URLSearchParams(location.search); if(qs.get('adm')) adm.value=qs.get('adm'); if(qs.get('nid')) nid.value=qs.get('nid');
+async function show(){
+  const data=await fetch(API+'/admissions?'+new URLSearchParams({q:adm.value.trim()}),{cache:'no-store'}).then(r=>r.json());
+  const a=(data.admissions||[]).find(x=>String(x.national_id||'')===nid.value.trim());
+  const B=document.getElementById('box'); B.innerHTML='';
+  if(!a){B.innerHTML='<div class="card errmsg">موردی یافت نشد یا عدم تطبیق</div>';return;}
+  const el=document.createElement('div'); el.className='card';
+  el.innerHTML=`
+    <div><span class="badge">${a.adm_code}</span> — وضعیت: <span class="badge">${a.status}</span></div>
+    <div class="grid" style="margin-top:8px">
+      <div><div class="small">نام</div>${(a.first_name||'')+' '+(a.last_name||'')}</div>
+      <div><div class="small">کد ملی</div><div class="num">${a.national_id||'—'}</div></div>
+      <div><div class="small">آزمایشها</div>${a.tests||'—'}</div>
+      <div><div class="small">تاریخ پذیرش</div>${faDate(a.created_at||'')}</div>
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      ${a.file_path?('<a class="link" target="_blank" href="/'+a.file_path+'">کارت پذیرش</a>'):''}
+      ${a.status==='completed' && a.result_pdf?(' • <a class="link" target="_blank" href="/'+a.result_pdf+'">دانلود نتیجه</a>'):' • نتیجه آماده نیست'}
+    </div>`;
+  B.appendChild(el);
+}
+document.getElementById('go').onclick=show; if(adm.value&&nid.value) show();
+</script>
+</body></html>

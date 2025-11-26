@@ -1,0 +1,63 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/><meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="0"/>
+<title>پنل اپراتور آزمایشگاه</title>
+<link rel="stylesheet" href="/panel/_shared.css">
+</head><body><div class="wrap">
+<h1>پنل اپراتور آزمایشگاه</h1>
+<div class="card">
+  <div class="grid">
+    <input id="op" placeholder="شناسه اپراتور (مثلاً L01)">
+    <select id="st"><option value="">همه</option><option>sent_to_lab</option><option>registered</option><option>processing</option><option>completed</option><option>returned</option></select>
+    <input id="q" placeholder="جستجو: نام/کدملی/ADM…">
+  </div>
+  <div style="margin-top:8px"><button id="apply">اعمال</button> <button id="reload" class="secondary">بازخوانی</button></div>
+  <div id="t" class="toast"></div>
+</div>
+<div id="list"></div>
+</div>
+<script>
+const API='/api/v1'; const qs=new URLSearchParams(location.search); if(qs.get('q')) q.value=qs.get('q');
+function toast(m,ok=true){const t=document.getElementById('t');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1800);}
+async function fetchList(){const url=API+'/admissions?'+new URLSearchParams({q:q.value.trim(),status:st.value});const r=await fetch(url,{cache:'no-store'});return r.json();}
+function TL(items){return '<div class="thread">'+(items.map(it=>it.type==='msg' ? ('🗨️ '+it.role+' • '+it.created_at+' — '+it.text) : ('📎 '+it.role+' • '+it.created_at+' — <a class="link" target="_blank" href="/'+it.file_path+'">'+(it.kind||'file')+'</a>')).join('<br>')||'—')+'</div>';}
+async function loadTL(id,box){const j=await (await fetch(API+'/thread?'+new URLSearchParams({admission_id:id}),{cache:'no-store'})).json(); box.innerHTML=TL(j.items||[]);}
+async function render(){
+  const data=await fetchList(); const L=document.getElementById('list'); L.innerHTML='';
+  (data.admissions||[]).forEach(a=>{
+    const el=document.createElement('div'); el.className='card';
+    el.innerHTML =
+      '<div><span class="badge">'+a.adm_code+'</span> — <span class="badge">'+a.status+'</span>'
+      +(a.file_path?' • <a class="link" target="_blank" href="/'+a.file_path+'">کارت</a>':'')
+      +(a.result_pdf?' • <a class="link" target="_blank" href="/'+a.result_pdf+'">نتیجه</a>':'')
+      +'</div>'
+      +'<div class="grid">'
+        +'<div class="cell"><div class="ttl">پذیرش</div>'+(a.first_name||'')+' '+(a.last_name||'')+'</div>'
+        +'<div class="cell"><div class="ttl">کد ملی</div><div class="num">'+(a.national_id||'—')+'</div></div>'
+        +'<div class="cell"><div class="ttl">آزمایشها</div>'+(a.tests||'—')+'</div>'
+        +'<div class="cell"><div class="ttl">کُد نمونه</div><input class="sample" placeholder="TBT-YYMMDD-XXX" value="'+(a.sample_code||'')+'"></div>'
+        +'<div class="cell"><div class="ttl">یادداشت نتیجه</div><input class="note" placeholder="توضیح…" value="'+(a.result_note||'')+'"></div>'
+        +'<div class="cell"><div class="ttl">نتیجه (PDF/عکس)</div><label class="secondary" style="padding:8px 10px;cursor:pointer">آپلود<input type="file" class="up" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp"></label></div>'
+      +'</div>'
+      +'<div style="margin-top:8px">'
+        +'<button class="ok accept">پذیرش بسته</button>'
+        +'<button class="secondary proc">Processing</button>'
+        +'<button class="ok done">اتمام</button>'
+        +'<button class="warn back">برگشت</button>'
+        +'<label class="secondary" style="padding:8px 10px;cursor:pointer">فایل به منشی<input type="file" class="u2clerk" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp"></label>'
+        +'<input class="msg" placeholder="پیام به منشی/خونگیر…"> <button class="secondary send">ارسال پیام</button>'
+      +'</div>'
+      +'<div class="ttl" style="margin-top:6px">تایملاین</div><div class="boxTl">—</div>';
+    const sample=el.querySelector('.sample'), note=el.querySelector('.note'), up=el.querySelector('.up'),
+          msg=el.querySelector('.msg'), boxTl=el.querySelector('.boxTl'), u2c=el.querySelector('.u2clerk');
+    el.querySelector('.accept').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');fd.append('sample_code',sample.value||'');const r=await fetch(API+'/lab/accept',{method:'POST',body:fd});const j=await r.json().catch(()=>({}));if(j.sample_code && !sample.value) sample.value=j.sample_code;toast('ثبت شد');loadTL(a.id,boxTl);render();}
+    el.querySelector('.proc').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');await fetch(API+'/lab/processing',{method:'POST',body:fd});toast('Processing');loadTL(a.id,boxTl);render();}
+    el.querySelector('.done').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');fd.append('result_note',note.value||'');if(up.files[0])fd.append('result_pdf',up.files[0]);await fetch(API+'/lab/complete',{method:'POST',body:fd});toast('نتیجه ثبت شد');loadTL(a.id,boxTl);render();}
+    el.querySelector('.back').onclick=async()=>{const reason=prompt('علت برگشت؟',note.value||'');if(reason===null)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');fd.append('reason',reason);await fetch(API+'/lab/reject',{method:'POST',body:fd});toast('برگشت داده شد');loadTL(a.id,boxTl);render();}
+    u2c.onchange=async()=>{const f=u2c.files[0];if(!f)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('role','lab');fd.append('kind','to_clerk');fd.append('file',f);await fetch(API+'/attach/upload',{method:'POST',body:fd});toast('فایل به منشی ارسال شد');loadTL(a.id,boxTl);};
+    el.querySelector('.send').onclick=async()=>{const m=msg.value.trim();if(!m)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('role','lab');fd.append('text',m);await fetch(API+'/msg/add',{method:'POST',body:fd});msg.value='';toast('پیام ارسال شد');loadTL(a.id,boxTl);};
+    L.appendChild(el); loadTL(a.id,boxTl);
+  });
+}
+document.getElementById('apply').onclick=render; document.getElementById('reload').onclick=render; render();
+</script></body></html>

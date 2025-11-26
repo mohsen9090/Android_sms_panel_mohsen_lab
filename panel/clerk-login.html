@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>ورود به پنل منشی</title>
+
+<style>
+body{font-family:sans-serif;background:#eef2f5;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;}
+.box{width:340px;background:white;padding:25px;border-radius:14px;box-shadow:0 5px 20px #00000015;}
+input{width:100%;padding:10px;margin:10px 0;border:1px solid #ccc;border-radius:8px;font-size:15px;}
+.btn{width:100%;padding:12px;background:#16a34a;color:white;font-size:16px;border:none;border-radius:8px;cursor:pointer;}
+.eye{position:absolute;top:50%;left:12px;transform:translateY(-50%);cursor:pointer;}
+.pass-wrap{position:relative;}
+</style>
+</head>
+<body>
+
+<div class="box">
+<h2 style="margin:0 0 20px 0;text-align:center;">ورود منشی</h2>
+
+<input id="user" placeholder="نام کاربری">
+<div class="pass-wrap">
+<input id="pass" type="password" placeholder="رمز عبور">
+<span class="eye" onclick="toggle()">👁️</span>
+</div>
+
+<button class="btn" onclick="doLogin()">ورود</button>
+</div>
+
+<script>
+function toggle(){
+ let p=document.getElementById("pass");
+ p.type = p.type==="password" ? "text" : "password";
+}
+
+const U="clerk1";
+const P="12345";
+
+function doLogin(){
+ let u=document.getElementById("user").value.trim();
+ let p=document.getElementById("pass").value.trim();
+ if(u===U && p===P){
+    localStorage.setItem("clerk_logged_in","1");
+    location.href="/panel/clerk-next.html";
+ }else{
+    alert("نام کاربری یا رمز اشتباه است.");
+ }
+}
+</script>
+
+</body>
+</html>

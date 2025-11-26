@@ -1,0 +1,164 @@
+<!doctype html><html lang="fa" dir="rtl"><head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>پنل منشی خونگیر (Phlebotomist Clerk)</title>
+<style>
+body{background:#0d1323;color:#eee;font-family:tahoma,Arial,sans-serif;margin:0;padding:20px;direction:rtl}
+.card{max-width:900px;margin:auto;background:#141b2d;padding:24px;border-radius:16px;box-shadow:0 0 12px #0006}
+input,select{width:100%;padding:10px;border-radius:10px;border:1px solid #334;color:#fff;background:#1a2240}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+button{background:#6c3bff;border:0;color:#fff;padding:12px 16px;border-radius:12px;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:20px;font-size:13px}
+th,td{padding:10px;border-bottom:1px solid #233;text-align:center}
+.badge{display:inline-block;padding:3px 8px;border-radius:8px;background:#1f2a57}
+small, a{color:#9fd;}
+h1 span{font-size:15px;color:#8cf;margin-right:10px}
+</style>
+</head><body>
+<div class="card">
+  <h1>پنل منشی خونگیر <span>(Phlebotomist Clerk)</span></h1>
+  <form id="f" enctype="multipart/form-data">
+    <div class="row">
+      <div><label>نام</label><input name="first_name" required placeholder="مثلاً محسن"></div>
+      <div><label>نام خانوادگی</label><input name="last_name" required placeholder="مثلاً بنی هاشمی"></div>
+      <div><label>سن</label><input name="age" type="number" required placeholder="41"></div>
+      <div><label>کد ملی</label><input name="national_id" required placeholder="1234567890"></div>
+      <div><label>بیمه پایه</label>
+        <select name="base_insurance" required>
+          <option>تامین اجتماعی</option>
+          <option>سلامت</option>
+          <option>آزاد</option>
+          <option>ملت</option>
+          <option>نوین</option>
+          <option>آسیا</option>
+          <option>ایران</option>
+          <option>سایر</option>
+        </select>
+      </div>
+      <div><label>بیمه تکمیلی</label>
+        <select name="extra_insurance">
+          <option>اختیاری</option>
+          <option>ایران</option>
+          <option>آتیه سازان حافظ</option>
+          <option>آسیا</option>
+          <option>پاسارگاد</option>
+          <option>ملت</option>
+          <option>سایر</option>
+        </select>
+      </div>
+      <div><label>کد پذیرش (خالی بگذارید خودکار)</label><input name="admission_code" placeholder="--ADM-..."></div>
+      <div><label>آپلود کارت ملی یا عکس نمونه</label><input name="idcard" type="file" accept="image/*,.pdf"></div>
+    </div>
+    <div style="margin-top:14px"><button>ثبت پذیرش</button></div>
+    <div id="msg" style="margin-top:10px"></div>
+  </form>
+
+  <h3 style="margin-top:28px">لیست پذیرشها</h3>
+  <table id="t">
+    <thead><tr>
+      <th>#</th><th>کد پذیرش</th><th>نام کامل</th><th>سن</th><th>بیمه پایه</th><th>تکمیلی</th><th>کارتملی/تصویر</th><th>قبض PDF</th><th>وضعیت</th>
+    </tr></thead>
+    <tbody></tbody>
+  </table>
+  <div style="margin-top:10px;text-align:left"><a href="https://api.lab.claude24.com/api/v1/admin/summary" target="_blank">گزارش مدیریتی JSON</a></div>
+</div>
+
+<script>
+const API="https://api.lab.claude24.com/api/v1";
+const $=s=>document.querySelector(s);
+
+async function loadList(){
+  const r=await fetch(`${API}/admissions`); const j=await r.json();
+  const tb=$("#t tbody"); tb.innerHTML="";
+  j.items.forEach((it,i)=>{
+    const tr=document.createElement("tr");
+    const img = it.idcard_path ? `<a href="${it.idcard_path}" target="_blank">🔗</a>` : "-";
+    const pdf = `<a href="${API}/receipt/${it.admission_code}" target="_blank">📄</a>`;
+    tr.innerHTML = `
+      <td>${j.count - i}</td>
+      <td><small>${it.admission_code}</small></td>
+      <td>${it.first_name} ${it.last_name}</td>
+      <td>${it.age}</td>
+      <td>${it.base_insurance}</td>
+      <td>${it.extra_insurance||'-'}</td>
+      <td>${img}</td>
+      <td>${pdf}</td>
+      <td><span class="badge">${it.status}</span></td>`;
+    tb.appendChild(tr);
+  });
+}
+
+$("#f").addEventListener("submit", async (e)=>{
+  e.preventDefault();
+  const fd=new FormData(e.target);
+  $("#msg").textContent="در حال ثبت...";
+  const r=await fetch(`${API}/admissions`, {method:"POST", body:fd});
+  if(!r.ok){ $("#msg").textContent="❌ خطا در ثبت پذیرش"; return }
+  const j=await r.json();
+  $("#msg").innerHTML=`✅ پذیرش ثبت شد: <b>${j.admission_code}</b>`;
+  e.target.reset();
+  await loadList();
+});
+loadList();
+</script>
+<script src="/_inject_tests.js?v=1760099972"></script>
+<script src="/_clerk_quick_search.js?v=1760093629"></script>
+<script id="hotfix-clerk">
+(function(){
+  function $(q,r){return (r||document).querySelector(q)}; function $$(q,r){return Array.from((r||document).querySelectorAll(q))};
+  const fa="۰۱۲۳۴۵۶۷۸۹", en="0123456789"; const norm=s=>(s||"").toString().toLowerCase().replace(/[۰-۹]/g,d=>en[fa.indexOf(d)]);
+  /* نوار جستجو */
+  const form = $("form") || document.body; if(form && !$("#quickbar")){
+    const bar = document.createElement("div"); bar.id="quickbar"; bar.style="display:flex;gap:8px;align-items:center;margin:8px 0 12px";
+    bar.innerHTML = '<input id="qfind" placeholder="جستجو: نام، کدملی یا کد پذیرش…" style="height:40px;border-radius:10px;padding:0 10px;min-width:230px"><button id="qgo" type="button" class="btn">جستجو</button><button id="qclr" type="button" class="btn">پاکسازی</button>';
+    form.prepend(bar);
+    const run=()=>{ const q=norm($("#qfind").value.trim()); const tbody=$("tbody")||document; const rows=$$("tr",tbody).filter(tr=>tr.children.length>2); rows.forEach(tr=>{tr.style.outline=""; tr.style.display=""}); if(!q) return; let first=null,h=0; rows.forEach(tr=>{ const ok=norm(tr.innerText).includes(q); if(ok){tr.style.outline="2px solid #7c3aed"; if(!first) first=tr; h++} else tr.style.display="none"; }); if(first) first.scrollIntoView({behavior:"smooth",block:"center"}); if(!h) alert("چیزی پیدا نشد"); };
+    const clear=()=>{ const tbody=$("tbody")||document; $$("tr",tbody).forEach(tr=>{tr.style.outline=""; tr.style.display=""}); $("#qfind").value=""; $("#qfind").focus(); };
+    $("#qgo").onclick=run; $("#qclr").onclick=clear; $("#qfind").addEventListener("keydown",e=>{ if(e.key==="Enter"){e.preventDefault();run()} if(e.key==="Escape"){clear()} });
+  }
+  /* ارسال تستها هنگام ثبت */
+  const hookSubmit=()=>{ const f=$("form"); if(!f || f.dataset.testsHooked=="1") return; f.dataset.testsHooked="1"; f.addEventListener("submit",()=>{ const tests=$$("input[name=tests]:checked").map(i=>i.value); let hid=$("#tests-json"); if(!hid){ hid=document.createElement("input"); hid.type="hidden"; hid.name="tests"; hid.id="tests-json"; f.appendChild(hid);} hid.value = tests.join(","); }); };
+  hookSubmit();
+  /* دکمه PDF -> مسیر جدید */
+  const btn=$("#download-pdf-fa"), code=$("#admission-code"); if(btn && code){ btn.addEventListener("click", async (e)=>{ e.preventDefault(); const c=code.value.trim(); if(!c) return alert("کد پذیرش خالی است"); btn.disabled=true; btn.textContent="در حال ساخت PDF..."; try{ const r=await fetch(`https://api.lab.claude24.com/api/v1/receipt_fa2/${c}`); const b=await r.blob(); const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=c+"_fa.pdf"; a.click(); URL.revokeObjectURL(a.href);}catch(err){ alert("خطا در ساخت PDF"); console.error(err);} finally{ btn.disabled=false; btn.textContent="دانلود قبض فارسی"; } }); }
+  /* تطبیق با هر دو شکل /tests */
+  const cont=$("#tests-container")||$("#tests-grid"); if(cont && !cont.dataset.loaded){ cont.dataset.loaded="1"; fetch("https://api.lab.claude24.com/api/v1/tests").then(r=>r.json()).then(d=>{ const list = Array.isArray(d) ? d : (d.tests||[]); const byCat={}; list.forEach(t=>{ (byCat[t.category] ||= []).push(t.name); }); Object.keys(byCat).forEach(cat=>{ const h=document.createElement("div"); h.style="font-weight:700;margin:8px 0 6px"; h.textContent=cat; cont.appendChild(h); byCat[cat].forEach(name=>{ const lbl=document.createElement("label"); lbl.style="display:flex;align-items:center;gap:6px;white-space:nowrap"; lbl.innerHTML=`<input type="checkbox" name="tests" value="${name}"> <span>${name}</span>`; cont.appendChild(lbl); }); }); }).catch(e=>console.error("load tests",e)); }
+})();
+</script>
+<script id="hotfix-clerk-tests-save">
+(function(){
+  const $=q=>document.querySelector(q); const $$=q=>Array.from(document.querySelectorAll(q));
+  const btn=$("#download-pdf-fa"), code=$("#admission-code");
+  if(!btn || !code || btn.dataset.bound2==="1") return;
+  btn.dataset.bound2="1";
+  btn.addEventListener("click", async function(e){
+    e.stopImmediatePropagation(); // جلوی هندلرهای قدیمی
+    e.preventDefault();
+    const c = (code.value||"").trim();
+    if(!c) return alert("کد پذیرش خالی است");
+    const tests = $$('input[name="tests"]:checked').map(i=>i.value);
+    try{
+      // 1) ذخیره تستها
+      await fetch(`https://api.lab.claude24.com/api/v1/admissions/${encodeURIComponent(c)}/tests`,{
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({tests})
+      });
+    }catch(err){ console.warn("save tests failed", err); }
+    // 2) دانلود PDF
+    try{
+      btn.disabled=true; btn.textContent="در حال ساخت PDF...";
+      const r=await fetch(`https://api.lab.claude24.com/api/v1/receipt_fa2/${encodeURIComponent(c)}`);
+      if(!r.ok) throw new Error("pdf request failed");
+      const b=await r.blob();
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(b); a.download=c+"_fa.pdf"; a.click();
+      URL.revokeObjectURL(a.href);
+    }catch(err){ alert("خطا در ساخت PDF"); console.error(err); }
+    finally{ btn.disabled=false; btn.textContent="دانلود قبض فارسی"; }
+  }, true); // capture=true تا قبل از بقیه هندلرها اجرا شود
+})();
+</script>
+<script src="/_hotfix_pdf_tests.js?v=1760093739"></script>
+<script src="/_hotfix_submit.js?v=1760097524"></script>
+<script src="/_inject_admissions.js?v=2"></script>
+</body></html>

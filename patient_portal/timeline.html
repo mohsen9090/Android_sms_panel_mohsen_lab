@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>پرونده بیمار 🧬</title>
+  <style>
+    body { font-family:"Vazirmatn",sans-serif; background:linear-gradient(135deg,#0048BA,#00BCD4); color:white; text-align:center; padding:40px; }
+    .card { background:rgba(255,255,255,0.15); padding:20px; border-radius:15px; margin:20px auto; width:90%; max-width:500px; backdrop-filter:blur(10px); }
+    button { background-color:#00E676; border:none; padding:10px 20px; border-radius:6px; color:#000; font-weight:bold; cursor:pointer; margin:10px; }
+    button:hover { background-color:#00C853; transform:scale(1.05); }
+    .item { background:rgba(255,255,255,0.1); padding:10px; border-radius:10px; margin:10px 0; text-align:right; direction:rtl; }
+    a { color:#fff; text-decoration:none; font-weight:bold; }
+    a:hover { text-decoration:underline; }
+  </style>
+</head>
+<body>
+  <h2>پرونده بیمار 🧬</h2>
+  <div class="card">
+    <h3 id="info">در حال بارگذاری...</h3>
+    <button onclick="document.getElementById('file').click()">📤 آپلود کارت یا فایل جدید</button>
+    <input type="file" id="file" style="display:none" onchange="uploadFile()">
+    <div id="msg"></div>
+  </div>
+
+  <div id="timeline"></div>
+
+  <script>
+    const code = new URLSearchParams(location.search).get('code');
+    const nid = new URLSearchParams(location.search).get('nid');
+    const timeline = document.getElementById('timeline');
+    const msg = document.getElementById('msg');
+
+    async function load() {
+      const r = await fetch(`/api/v1/patient/timeline?code=${code}&nid=${nid}`);
+      const data = await r.json();
+      if(!data.ok) { msg.textContent = "❌ خطا در بارگذاری اطلاعات."; return; }
+      document.getElementById('info').textContent = `کد پذیرش: ${code}`;
+      timeline.innerHTML = "";
+      data.items.forEach(i=>{
+        timeline.innerHTML += `<div class='item'>${i.text} — <a href='${i.link}' target='_blank'>نمایش</a></div>`;
+      });
+    }
+
+    async function uploadFile(){
+      const f=document.getElementById('file').files[0];
+      const form=new FormData();
+      form.append("file",f);
+      form.append("code",code);
+      form.append("nid",nid);
+      msg.textContent="در حال آپلود...";
+      const res=await fetch("/api/v1/patient/upload",{method:"POST",body:form});
+      msg.textContent=res.ok?"✅ فایل آپلود شد.":"⚠️ خطا در آپلود.";
+      load();
+    }
+
+    load();
+  </script>
+</body>
+</html>

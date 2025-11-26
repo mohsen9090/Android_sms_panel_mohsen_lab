@@ -1,0 +1,11 @@
+body {background:#0a1523;color:#eaf2ff;font-family:Tahoma;}
+.patientCard{background:#152238;padding:12px;border-radius:10px;margin:8px;border:1px solid #26364a;transition:all .3s;}
+.patientCard.active{border:2px solid #2c6fff;box-shadow:0 0 10px rgba(44,111,255,0.5);}
+.patientActions{margin-top:10px;display:flex;gap:6px}
+.mapBtn{background:#2c6fff;border:none;color:#fff;padding:6px 10px;border-radius:6px;cursor:pointer}
+.mapBtn.secondary{background:#223149;color:#9fb0c9}
+.routeInfo{display:flex;justify-content:space-between;background:#152238;padding:10px 15px;border-radius:8px;margin-top:10px}
+.badge{background:#2ee07a;color:#0f1720;padding:2px 6px;border-radius:5px;font-size:12px}
+.travelModes{display:flex;gap:8px}
+.travelMode{background:#223149;padding:6px 8px;border-radius:6px;cursor:pointer}
+.travelMode.active{background:#2c6fff;color:#fff}

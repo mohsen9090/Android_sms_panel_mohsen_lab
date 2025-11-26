@@ -1,0 +1,18 @@
+body {
+  font-family: 'Vazirmatn', sans-serif;
+  background: linear-gradient(135deg, #0e1230, #020617);
+  color: white;
+  text-align: center;
+  padding-top: 8%;
+}
+h1 { color: #ffd166; font-size: 2rem; }
+p { color: #bbb; }
+.card {
+  background: rgba(255,255,255,0.08);
+  border-radius: 16px;
+  width: 65%;
+  margin: 40px auto;
+  padding: 30px;
+  box-shadow: 0 0 15px rgba(255,255,255,0.08);
+}
+a { color: #80ffdb; text-decoration: none; }

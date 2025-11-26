@@ -1,0 +1,224 @@
+<!doctype html><html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/><meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="0"/>
+<title>LAB24 • Clerk</title>
+<link rel="stylesheet" href="/panel/_shared.css?v=1760359658">
+</head>
+<body>
+<div class="wrap">
+
+  <div id="topbar" class="card">
+    <div class="switch">
+      <input id="light" type="checkbox">
+      <label for="light">روشن</label>
+    </div>
+    <h1 style="margin:0">LAB24 • Clerk</h1>
+    <div class="kif">
+      <div class="pill">اعتبار: <span class="walletValue">۰</span></div>
+      <input id="walletAmt" class="num" placeholder="(نمایشی) مبلغ">
+      <div class="btn-row">
+        <button id="wAdd" class="ok">افزایش</button>
+        <button id="wSub">کاهش</button>
+        <button id="wReset" class="secondary">ریست</button>
+      </div>
+    </div>
+  </div>
+  <div class="small alt">صرفاً نمایشی؛ در مرورگر شما ذخیره میشود.</div>
+
+  <div class="card">
+    <h2 style="margin:0 0 10px">ثبت پذیرش</h2>
+    <div class="grid">
+      <input id="fn" placeholder="نام">
+      <input id="ln" placeholder="نام خانوادگی">
+      <input id="nid" class="num" inputmode="numeric" maxlength="10" placeholder="کد ملی (۱۰ رقمی)">
+      <input id="age" class="num" inputmode="numeric" maxlength="3" placeholder="سن">
+      <input id="base" placeholder="بیمه پایه">
+      <input id="extra" placeholder="بیمه تکمیلی (اختیاری)">
+      <input id="addr" placeholder="آدرس منزل">
+      <input id="tests" placeholder="آزمایشها (با , جدا کنید)">
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      <label class="secondary" style="padding:12px 14px;cursor:pointer">آپلود کارت
+        <input type="file" id="card" style="display:none" accept=".png,.jpg,.jpeg,.webp,.pdf,.heic,.heif">
+      </label>
+      <button id="submit" class="ok">ثبت پذیرش</button>
+    </div>
+    <div id="t" class="toast"></div>
+  </div>
+
+  <div class="card">
+    <div class="grid">
+      <select id="st">
+        <option value="">همه وضعیتها</option>
+        <option>pending</option><option>drawn</option><option>sent_to_lab</option>
+        <option>registered</option><option>processing</option><option>completed</option><option>returned</option>
+      </select>
+      <input id="q" placeholder="جستجو: نام/کدملی/ADM…">
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      <button id="apply">جستوجو</button>
+      <button id="reload" class="secondary">بروزرسانی</button>
+    </div>
+  </div>
+
+  <div id="list"></div>
+
+</div>
+
+<!-- Modal Timeline -->
+<div id="tlModal" class="modal" aria-hidden="true">
+  <div class="win">
+    <div class="head">
+      <div style="font-weight:700">تایملاین پذیرش <span id="tlAdm" class="badge"></span></div>
+      <button class="secondary close" id="tlClose">بستن</button>
+    </div>
+    <div id="tlBody"></div>
+  </div>
+</div>
+
+<script>
+const API='/api/v1';
+const REQUIRE_CARD_UPLOAD=false;
+
+const $=s=>document.querySelector(s);
+const $$=s=>document.querySelectorAll(s);
+const toFaMoney=n=> new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(Math.max(0,Math.round(n||0)));
+const faDigitsToEn = s => (s||'').replace(/[۰-۹]/g, d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+const parseIntFa = s => parseInt(String(faDigitsToEn(s)).replace(/[^0-9]/g,'')||'0',10)||0;
+const faDate = str => {
+  try {
+    const iso = str?.replace(' ','T') || new Date().toISOString();
+    const d = new Date(iso);
+    return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {dateStyle:'medium', timeStyle:'short'}).format(d);
+  } catch(e){ return str||'—'; }
+};
+function toast(msg, ok=true){ const t=$("#t"); t.className='toast show ' + (ok?'okmsg':'errmsg'); t.textContent=msg; setTimeout(()=>t.classList.remove('show'),1800); }
+
+const THEME_KEY='lab24_theme';
+function applyTheme(){ const th = localStorage.getItem(THEME_KEY)||'dark'; document.documentElement.classList.toggle('light', th==='light'); $("#light").checked=(th==='light'); }
+$("#light").addEventListener('change',()=>{ localStorage.setItem(THEME_KEY, $("#light").checked?'light':'dark'); applyTheme(); });
+applyTheme();
+
+const WKEY='lab24_wallet_clerk';
+const getWallet = ()=> parseInt(localStorage.getItem(WKEY)||'0',10)||0;
+const setWallet = v => { localStorage.setItem(WKEY, String(Math.max(0, Math.round(v)))); refreshWallet(); };
+function refreshWallet(){ $$(".walletValue").forEach(el=>el.textContent=toFaMoney(getWallet())); }
+refreshWallet();
+$("#wAdd").onclick = ()=> setWallet(getWallet() + parseIntFa($("#walletAmt").value));
+$("#wSub").onclick = ()=> setWallet(getWallet() - parseIntFa($("#walletAmt").value));
+$("#wReset").onclick = ()=> setWallet(0);
+
+async function fetchList(){
+  const url = API+'/admissions?'+new URLSearchParams({q:$("#q").value.trim(), status:$("#st").value});
+  const r = await fetch(url, {cache:'no-store'});
+  if(!r.ok){ throw new Error('HTTP '+r.status); }
+  return r.json();
+}
+function rowTL(it){
+  if(it.type==='msg'){
+    return `<div class="tl-item"><div class="meta">🗨️ ${it.role} • ${faDate(it.created_at)}</div>${it.text||''}</div>`;
+  } else {
+    const name = (it.kind||'file');
+    return `<div class="tl-item"><div class="meta">📎 ${it.role} • ${faDate(it.created_at)}</div><a class="link" target="_blank" href="/${it.file_path}">${name}</a></div>`;
+  }
+}
+async function openTimeline(admId, admCode){
+  $("#tlAdm").textContent = admCode||'';
+  $("#tlBody").innerHTML = '<div class="small">در حال بارگذاری…</div>';
+  $("#tlModal").style.display='flex';
+  try{
+    const j = await (await fetch(API+'/thread?'+new URLSearchParams({admission_id:admId}),{cache:'no-store'})).json();
+    const items = (j.items||[]).map(rowTL).join('') || '<div class="small">— موردی ثبت نشده —</div>';
+    $("#tlBody").innerHTML = items;
+  }catch(e){
+    $("#tlBody").innerHTML = '<div class="small">خطا در بارگذاری تایملاین</div>';
+  }
+}
+$("#tlClose").onclick = ()=> $("#tlModal").style.display='none';
+$("#tlModal").addEventListener('click', e=>{ if(e.target.id==='tlModal') $("#tlModal").style.display='none'; });
+
+async function render(){
+  const L=$("#list");
+  L.innerHTML = '<div class="card small">در حال بارگذاری…</div>';
+  try{
+    const data = await fetchList();
+    L.innerHTML='';
+    (data.admissions||[]).forEach(a=>{
+      const card = document.createElement('div'); card.className='card';
+      card.innerHTML = `
+        <div style="display:flex;gap:10px;align-items:center;justify-content:space-between">
+          <div><span class="badge">${a.adm_code}</span> — <span class="badge">${a.status}</span></div>
+          <div class="small">${faDate(a.created_at)}</div>
+        </div>
+        <div class="hr"></div>
+        <div class="grid">
+          <div><div class="small">نام</div>${(a.first_name||'')+' '+(a.last_name||'')}</div>
+          <div><div class="small">کد ملی</div><div class="num">${a.national_id||'—'}</div></div>
+          <div><div class="small">بیمه</div>${(a.base_insurance||'—')+' / '+(a.extra_insurance||'—')}</div>
+          <div><div class="small">آزمایشها</div>${a.tests||'—'}</div>
+        </div>
+        <div class="btn-row" style="margin-top:10px">
+          <button class="secondary btnMsg">ارسال پیام</button>
+          <label class="secondary" style="padding:12px 14px;cursor:pointer">آپلود برای پرونده<input type="file" class="up" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp"></label>
+          <button class="ok btnTL">نمایش تایملاین</button>
+          ${a.file_path?('<a class="link" target="_blank" href="/'+a.file_path+'">کارت پذیرش</a>'):''}
+          ${a.result_pdf?(' • <a class="link" target="_blank" href="/'+a.result_pdf+'">نتیجه</a>'):''}
+        </div>`;
+
+      const up = card.querySelector('.up');
+      card.querySelector('.btnMsg').onclick = async()=>{
+        const m = prompt('پیام به خونگیر/آزمایشگاه/پرونده:'); if(!m) return;
+        const fd = new FormData(); fd.append('admission_id', a.id); fd.append('role','clerk'); fd.append('text', m);
+        await fetch(API+'/msg/add', {method:'POST', body:fd});
+        toast('پیام ارسال شد'); 
+      };
+      up?.addEventListener('change', async()=>{
+        const f = up.files[0]; if(!f) return;
+        const fd = new FormData(); fd.append('admission_id', a.id); fd.append('role','clerk'); fd.append('kind','file'); fd.append('file', f);
+        await fetch(API+'/attach/upload', {method:'POST', body:fd});
+        toast('فایل بارگذاری شد'); up.value='';
+      });
+      card.querySelector('.btnTL').onclick = ()=> openTimeline(a.id, a.adm_code);
+      L.appendChild(card);
+    });
+  }catch(err){
+    L.innerHTML = '<div class="card errmsg">خطا در دریافت لیست. اتصال را بررسی کنید.</div>';
+  }
+}
+
+$("#apply").onclick = render;
+$("#reload").onclick = render;
+$("#q").addEventListener('keydown',e=>{if(e.key==='Enter') render();});
+
+$("#submit").onclick = async()=>{
+  try{
+    const fd=new FormData();
+    fd.append('first_name',$("#fn").value||'');
+    fd.append('last_name',$("#ln").value||'');
+    fd.append('age',$("#age").value||'');
+    fd.append('national_id',$("#nid").value||'');
+    fd.append('base_insurance',$("#base").value||'');
+    fd.append('extra_insurance',$("#extra").value||'');
+    fd.append('tests',$("#tests").value||'');
+    fd.append('address',$("#addr").value||'');
+    if($("#card").files[0]) fd.append('file',$("#card").files[0]);
+    const r=await fetch(API+'/admissions',{method:'POST',body:fd});
+    const j=await r.json().catch(()=>({}));
+    if(j.status==='success'){
+      toast('ثبت شد: '+(j.adm_code||'')); 
+      ["fn","ln","age","nid","base","extra","tests","addr"].forEach(id=>$("#"+id).value=''); $("#card").value='';
+      render();
+    } else {
+      toast('خطا: '+(j.error||r.status), false);
+    }
+  }catch(e){ toast('خطای شبکه', false); }
+};
+
+render();
+
+function cardLinkHTML(a){
+  return (a && a.file_path) ? `<span class="small"> • </span><a class="link" target="_blank" href="/${a.file_path}">کارت پذیرش</a>` : '';
+}
+</script>
+</body></html>

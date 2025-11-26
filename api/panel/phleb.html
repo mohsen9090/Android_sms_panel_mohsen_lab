@@ -1,0 +1,118 @@
+<!doctype html><html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/><meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="0"/>
+<title>LAB24 • Phleb</title>
+<link rel="stylesheet" href="/panel/_shared.css?v=1760357263">
+</head>
+<body>
+<div class="wrap">
+  <div id="topbar" class="card">
+    <div class="switch"><input id="light" type="checkbox"><label for="light">روشن</label></div>
+    <h1 style="margin:0">LAB24 • Phleb</h1>
+    <div class="kif">
+      <div class="pill">اعتبار: <span class="walletValue">۰</span></div>
+      <input id="walletAmt" class="num" placeholder="(نمایشی) مبلغ">
+      <div class="btn-row"><button id="wAdd" class="ok">افزایش</button><button id="wSub">کاهش</button><button id="wReset" class="secondary">ریست</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="grid">
+      <input id="pid" placeholder="شناسه خونگیر (مثلاً 101)">
+      <input id="q" placeholder="جستجو: ADM/نام/کدملی…">
+    </div>
+    <div class="btn-row" style="margin-top:10px"><button id="apply">اعمال</button><button id="reload" class="secondary">بازخوانی</button></div>
+  </div>
+
+  <div class="card">
+    <div class="small">نقشه (نمایشیِ Google Embed – بدون کلید)</div>
+    <div class="btn-row" style="margin:8px 0">
+      <input id="mapq" placeholder="آدرس/لوکیشن…"><button id="mapGo" class="secondary">نمایش</button>
+    </div>
+    <iframe id="map" style="width:100%;height:280px;border:1px solid var(--dash);border-radius:14px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<div id="tlModal" class="modal" aria-hidden="true">
+  <div class="win">
+    <div class="head"><div style="font-weight:700">تایملاین پذیرش <span id="tlAdm" class="badge"></span></div><button class="secondary close" id="tlClose">بستن</button></div>
+    <div id="tlBody"></div>
+  </div>
+</div>
+
+<script>
+const API='/api/v1';
+const $=s=>document.querySelector(s); const $$=s=>document.querySelectorAll(s);
+const THEME_KEY='lab24_theme'; const WKEY='lab24_wallet_phleb';
+const toFa=n=>new Intl.NumberFormat('fa-IR').format(Math.max(0,Math.round(n||0)));
+const parseFa=s=>parseInt((s||'').replace(/[^\d۰-۹]/g,'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d))||'0',10)||0;
+const faDate = s => { try{const d=new Date(((s||'').replace(' ','T')+'Z')); return new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeStyle:'short'}).format(d);}catch(e){return s||'—'} };
+function applyTheme(){ const th=localStorage.getItem(THEME_KEY)||'dark'; document.documentElement.classList.toggle('light', th==='light'); $("#light").checked=(th==='light'); }
+$("#light").onchange=()=>{localStorage.setItem(THEME_KEY,$("#light").checked?'light':'dark'); applyTheme();}; applyTheme();
+function refreshWallet(){ $$(".walletValue").forEach(e=>e.textContent=toFa(parseInt(localStorage.getItem(WKEY)||'0',10))); }
+refreshWallet(); $("#wAdd").onclick=()=>{localStorage.setItem(WKEY, String(parseInt(localStorage.getItem(WKEY)||'0',10)+parseFa($("#walletAmt").value))); refreshWallet();};
+$("#wSub").onclick=()=>{localStorage.setItem(WKEY, String(Math.max(0,parseInt(localStorage.getItem(WKEY)||'0',10)-parseFa($("#walletAmt").value)))); refreshWallet();};
+$("#wReset").onclick=()=>{localStorage.setItem(WKEY,'0'); refreshWallet();};
+
+const qs=new URLSearchParams(location.search); if(qs.get('phleb')) $("#pid").value=qs.get('phleb'); if(qs.get('adm')) $("#q").value=qs.get('adm');
+
+function rowTL(it){
+  return it.type==='msg'
+    ? `<div class="tl-item"><div class="meta">🗨️ ${it.role} • ${faDate(it.created_at)}</div>${it.text||''}</div>`
+    : `<div class="tl-item"><div class="meta">📎 ${it.role} • ${faDate(it.created_at)}</div><a class="link" target="_blank" href="/${it.file_path}">${it.kind||'file'}</a></div>`;
+}
+async function openTimeline(id, code){
+  $("#tlAdm").textContent=code||''; $("#tlBody").innerHTML='<div class="small">در حال بارگذاری…</div>'; $("#tlModal").style.display='flex';
+  const j = await (await fetch(API+'/thread?'+new URLSearchParams({admission_id:id}),{cache:'no-store'})).json();
+  $("#tlBody").innerHTML=(j.items||[]).map(rowTL).join('')||'<div class="small">—</div>';
+}
+$("#tlClose").onclick=()=> $("#tlModal").style.display='none';
+$("#tlModal").addEventListener('click',e=>{if(e.target.id==='tlModal') $("#tlModal").style.display='none';});
+
+async function fetchList(){
+  const r=await fetch(API+'/admissions?'+new URLSearchParams({q:$("#q").value.trim()}),{cache:'no-store'});
+  return r.json();
+}
+async function render(){
+  const L=$("#list"); L.innerHTML='<div class="card small">در حال بارگذاری…</div>';
+  const data=await fetchList(); L.innerHTML='';
+  (data.admissions||[]).forEach(a=>{
+    const el=document.createElement('div'); el.className='card';
+    el.innerHTML=`
+      <div style="display:flex;gap:10px;align-items:center;justify-content:space-between">
+        <div><span class="badge">${a.adm_code}</span> — <span class="badge">${a.status}</span></div>
+        <div class="small">${faDate(a.created_at)}</div>
+      </div>
+      <div class="hr"></div>
+      <div class="grid">
+        <div><div class="small">نام</div>${(a.first_name||'')+' '+(a.last_name||'')}</div>
+        <div><div class="small">کد ملی</div><div class="num">${a.national_id||'—'}</div></div>
+        <div><div class="small">آزمایشها</div>${a.tests||'—'}</div>
+        <div><div class="small">یادداشت خونگیر</div><input class="note" placeholder="یادداشت…"></div>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="ok draw">ثبت خونگیری</button>
+        <button class="secondary deliver">تحویل به آزمایشگاه</button>
+        <label class="secondary" style="padding:12px 14px;cursor:pointer">آپلود رسید<input type="file" class="up" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp"></label>
+        <button class="ok btnTL">نمایش تایملاین</button>
+        ${a.file_path?('<a class="link" target="_blank" href="/'+a.file_path+'">کارت پذیرش</a>'):''}
+        ${a.result_pdf?(' • <a class="link" target="_blank" href="/'+a.result_pdf+'">نتیجه</a>'):''}
+      </div>`;
+    const note=el.querySelector('.note'), up=el.querySelector('.up');
+    el.querySelector('.draw').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('phleb_id',$("#pid").value||'101');fd.append('note',note.value||'');await fetch(API+'/phleb/draw',{method:'POST',body:fd});render();};
+    el.querySelector('.deliver').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('phleb_id',$("#pid").value||'101');fd.append('note',note.value||'');await fetch(API+'/phleb/deliver',{method:'POST',body:fd});render();};
+    up.onchange=async()=>{const f=up.files[0];if(!f)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('role','phleb');fd.append('kind','receipt');fd.append('file',f);await fetch(API+'/attach/upload',{method:'POST',body:fd});up.value='';render();};
+    el.querySelector('.btnTL').onclick=()=>openTimeline(a.id,a.adm_code);
+    L.appendChild(el);
+  });
+}
+$("#apply").onclick=render; $("#reload").onclick=render; render();
+
+/* Map demo */
+function setMap(q){ $("#map").src='https://www.google.com/maps?q='+encodeURIComponent(q||'تهران')+'&output=embed'; }
+setMap('تهران'); $("#mapGo").onclick=()=>setMap($("#mapq").value||'تهران');
+</script>
+</body></html>

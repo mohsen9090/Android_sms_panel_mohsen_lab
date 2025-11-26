@@ -1,0 +1,22 @@
+.routeBox {
+  margin-top:12px;
+  background:#0f1b2d;
+  border:1px solid #20314d;
+  border-radius:10px;
+  padding:10px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.routeInfo {
+  color:#cfe3ff;
+  font-size:13px;
+}
+.routeGo {
+  background:#2c6fff;
+  color:#fff;
+  padding:6px 10px;
+  border-radius:8px;
+  text-decoration:none;
+  font-size:13px;
+}

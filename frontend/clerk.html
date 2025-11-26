@@ -1,0 +1,81 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>پنل منشی خونگیر</title>
+<style>
+ body{background:#0f172a;color:#e5e7eb;font-family:Tahoma,system-ui;margin:0}
+ .wrap{max-width:920px;margin:24px auto;padding:16px}
+ .card{background:#0b1220;border:1px dashed #334155;border-radius:16px;padding:16px;margin:12px 0}
+ input,textarea,select,button{width:100%;padding:12px;border-radius:12px;border:1px solid #334155;background:#111827;color:#e5e7eb}
+ button{background:#16a34a;border:none;font-weight:700;cursor:pointer}
+ .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+ .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+ .tag{display:inline-block;padding:4px 8px;border-radius:999px;background:#0f766e;margin-inline:4px}
+ .muted{color:#9ca3af}
+ .item{border-top:1px solid #1f2937;padding:12px 0}
+ a{color:#93c5fd}
+</style>
+<div class="wrap">
+  <h2>پنل منشی خونگیر</h2>
+  <div class="card">
+    <h3>ثبت پذیرش</h3>
+    <div class="row">
+      <input id="first_name" placeholder="نام">
+      <input id="last_name"  placeholder="نام خانوادگی">
+    </div>
+    <div class="row3">
+      <input id="national_id" placeholder="کد ملی (۱۰ رقمی)">
+      <input id="age" placeholder="سن">
+      <input id="base_insurance" placeholder="بیمه پایه">
+    </div>
+    <div class="row">
+      <input id="extra_insurance" placeholder="بیمه تکمیلی (اختیاری)">
+      <input id="address" placeholder="آدرس منزل">
+    </div>
+    <textarea id="tests" placeholder="آزمایشها (با , جدا کنید)"></textarea>
+    <label class="muted">آپلود کارت شناسایی (تصویر/PDF اختیاری)</label>
+    <input id="cardfile" type="file" accept="image/*,application/pdf">
+    <div style="margin-top:12px"><button id="btnSubmit">ثبت پذیرش</button></div>
+    <div id="resp" class="muted" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h3>جستوجوی پذیرشها</h3>
+    <div class="row">
+      <input id="q" placeholder="جستجو: نام/کدملی/ADM...">
+      <button id="btnSearch">جستوجو</button>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+<script>
+const API = location.origin + "/api/v1";
+async function submitForm(){
+  const fd=new FormData();
+  for(const id of ["first_name","last_name","age","national_id","base_insurance","extra_insurance","tests","address"]){
+    fd.append(id, document.getElementById(id).value.trim());
+  }
+  const f=document.getElementById("cardfile").files[0];
+  if(f) fd.append("file", f);
+  document.getElementById("resp").textContent="در حال ارسال...";
+  const r = await fetch(API+"/admissions",{method:"POST",body:fd});
+  const j = await r.json();
+  document.getElementById("resp").textContent = JSON.stringify(j,null,2);
+}
+async function search(){
+  const q=document.getElementById("q").value.trim();
+  const r=await fetch(API+"/admissions?q="+encodeURIComponent(q));
+  const j=await r.json();
+  const box=document.getElementById("list"); box.innerHTML="";
+  (j.admissions||[]).forEach(a=>{
+    const d=document.createElement("div"); d.className="item";
+    const dl = a.file_path ? `<div>کارت: <a href="/${a.file_path}" target="_blank">دانلود</a></div>` : "";
+    const rp = a.result_pdf ? `<div>نتیجه: <a href="/${a.result_pdf}" target="_blank">PDF</a></div>` : "";
+    d.innerHTML = `
+      <div><span class="tag">${a.status||'pending'}</span> <b>${(a.first_name||'')+' '+(a.last_name||'')}</b> — <span class="muted">${a.admission_code||a.adm_code||''}</span></div>
+      <div class="muted">کد ملی: ${a.national_id||''} | آزمایشها: ${a.tests||''}</div>
+      ${dl}${rp}
+    `;
+    box.appendChild(d);
+  });
+}
+document.getElementById("btnSubmit").onclick = submitForm;
+document.getElementById("btnSearch").onclick = search;
+</script>

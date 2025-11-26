@@ -1,0 +1,101 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/><meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="0"/>
+<title>پنل منشی خونگیر</title>
+<link rel="stylesheet" href="/panel/_shared.css">
+</head><body><div class="wrap">
+<h1>پنل منشی خونگیر</h1>
+
+<div class="card">
+  <div class="grid">
+    <input id="fn" placeholder="نام">
+    <input id="ln" placeholder="نام خانوادگی">
+    <input id="nid" class="num" inputmode="numeric" maxlength="10" placeholder="کد ملی (۱۰ رقمی)">
+    <input id="age" placeholder="سن">
+    <input id="base" placeholder="بیمه پایه">
+    <input id="extra" placeholder="بیمه تکمیلی (اختیاری)">
+    <input id="addr" placeholder="آدرس منزل">
+    <input id="tests" placeholder="آزمایشها (با , جدا کنید)">
+  </div>
+  <div style="margin-top:8px">
+    <label class="secondary" style="padding:8px 10px;cursor:pointer">آپلود کارت شناسایی
+      <input type="file" id="card" style="display:none" accept=".png,.jpg,.jpeg,.webp,.pdf,.heic,.heif">
+    </label>
+    <button id="submit" class="ok">ثبت پذیرش</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="grid">
+    <select id="st">
+      <option value="">همه وضعیتها</option>
+      <option>pending</option><option>drawn</option><option>sent_to_lab</option>
+      <option>registered</option><option>processing</option><option>completed</option><option>returned</option>
+    </select>
+    <input id="q" placeholder="جستجو: نام/کدملی/ADM…">
+  </div>
+  <div style="margin-top:8px"><button id="apply">جستوجو</button> <button id="reload" class="secondary">بروزرسانی</button></div>
+  <div id="t" class="toast"></div>
+</div>
+
+<div id="list"></div>
+</div>
+<script>
+const API='/api/v1';
+function toast(m,ok=true){const t=document.getElementById('t');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1800);}
+async function fetchList(){const url=API+'/admissions?'+new URLSearchParams({q:q.value.trim(),status:st.value});const r=await fetch(url,{cache:'no-store'});return r.json();}
+function TL(items){return '<div class="thread">'+(items.map(it=>it.type==='msg' ? ('🗨️ '+it.role+' • '+it.created_at+' — '+it.text) : ('📎 '+it.role+' • '+it.created_at+' — <a class="link" target="_blank" href="/'+it.file_path+'">'+(it.kind||'file')+'</a>')).join('<br>')||'—')+'</div>';}
+async function loadTL(id,box){const j=await (await fetch(API+'/thread?'+new URLSearchParams({admission_id:id}),{cache:'no-store'})).json(); box.innerHTML=TL(j.items||[]);}
+async function render(){
+  const data=await fetchList(); const L=document.getElementById('list'); L.innerHTML='';
+  (data.admissions||[]).forEach(a=>{
+    const el=document.createElement('div'); el.className='card';
+    el.innerHTML =
+      '<div><span class="badge">'+a.adm_code+'</span> — <span class="badge">'+a.status+'</span>'
+      +(a.file_path?' • <a class="link" target="_blank" href="/'+a.file_path+'">کارت</a>':'')
+      +(a.result_pdf?' • <a class="link" target="_blank" href="/'+a.result_pdf+'">نتیجه</a>':'')
+      +'</div>'
+      +'<div class="grid">'
+        +'<div class="cell"><div class="ttl">پذیرش</div>'+(a.first_name||'')+' '+(a.last_name||'')+'</div>'
+        +'<div class="cell"><div class="ttl">کد ملی</div><div class="num">'+(a.national_id||'')+'</div></div>'
+        +'<div class="cell"><div class="ttl">سن</div>'+(a.age||'—')+'</div>'
+        +'<div class="cell"><div class="ttl">بیمه</div>'+(a.base_insurance||'—')+' / '+(a.extra_insurance||'—')+'</div>'
+        +'<div class="cell" style="grid-column:1/-1"><div class="ttl">آدرس</div>'+(a.address||'—')+'</div>'
+        +'<div class="cell" style="grid-column:1/-1"><div class="ttl">آزمایشها</div>'+(a.tests||'—')+'</div>'
+      +'</div>'
+      +'<div class="grid" style="margin-top:8px">'
+        +'<input class="msg" placeholder="پیام به خونگیر/آزمایشگاه...">'
+        +'<label class="secondary" style="padding:8px 10px;cursor:pointer">آپلود فایل<input type="file" class="up" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp"></label>'
+      +'</div>'
+      +'<div style="margin-top:8px">'
+        +'<button class="secondary send">ارسال پیام</button>'
+        +'<button class="secondary f2lab">فایل به آزمایشگاه</button>'
+        +'<button class="secondary f2phleb">فایل به خونگیر</button>'
+        +'<a class="link" target="_blank" href="/panel/phleb.html?phleb=101&adm='+a.adm_code+'">بازکردن در خونگیر</a> '
+        +'<a class="link" target="_blank" href="/panel/lab.html?q='+a.adm_code+'">بازکردن در آزمایشگاه</a>'
+      +'</div>'
+      +'<div class="ttl" style="margin-top:6px">تایملاین</div><div class="boxTl">—</div>';
+    const up=el.querySelector('.up'), msg=el.querySelector('.msg'), boxTl=el.querySelector('.boxTl');
+    el.querySelector('.send').onclick=async()=>{const m=msg.value.trim();if(!m)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('role','clerk');fd.append('text',m);await fetch(API+'/msg/add',{method:'POST',body:fd});msg.value='';toast('پیام ارسال شد');loadTL(a.id,boxTl);};
+    el.querySelector('.f2lab').onclick=async()=>{if(!up.files[0])return toast('فایلی انتخاب نشده',false);const fd=new FormData();fd.append('admission_id',a.id);fd.append('role','clerk');fd.append('kind','to_lab');fd.append('file',up.files[0]);await fetch(API+'/attach/upload',{method:'POST',body:fd});up.value='';toast('ارسال شد به آزمایشگاه');loadTL(a.id,boxTl);};
+    el.querySelector('.f2phleb').onclick=async()=>{if(!up.files[0])return toast('فایلی انتخاب نشده',false);const fd=new FormData();fd.append('admission_id',a.id);fd.append('role','clerk');fd.append('kind','to_phleb');fd.append('file',up.files[0]);await fetch(API+'/attach/upload',{method:'POST',body:fd});up.value='';toast('ارسال شد به خونگیر');loadTL(a.id,boxTl);};
+    L.appendChild(el); loadTL(a.id,boxTl);
+  });
+}
+document.getElementById('apply').onclick=render;
+document.getElementById('reload').onclick=render;
+document.getElementById('q').addEventListener('keydown',e=>{if(e.key==='Enter') render();});
+document.getElementById('submit').onclick=async()=>{
+  try{
+    const fd=new FormData();
+    fd.append('first_name',fn.value||''); fd.append('last_name',ln.value||''); fd.append('age',age.value||'');
+    fd.append('national_id',nid.value||''); fd.append('base_insurance',base.value||'');
+    fd.append('extra_insurance',extra.value||''); fd.append('tests',tests.value||''); fd.append('address',addr.value||'');
+    if(card.files[0]) fd.append('file',card.files[0]);
+    const r=await fetch(API+'/admissions',{method:'POST',body:fd}); const j=await r.json().catch(()=>({}));
+    if(j.status==='success'){toast('ثبت شد: '+(j.adm_code||'')); fn.value=ln.value=age.value=nid.value=base.value=extra.value=tests.value=addr.value=''; card.value=''; render();}
+    else toast('خطا: '+(j.error||r.status),false);
+  }catch(e){toast('خطای شبکه',false);}
+};
+render();
+</script></body></html>

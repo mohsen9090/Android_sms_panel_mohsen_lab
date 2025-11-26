@@ -1,0 +1,20 @@
+[0;1;32m●[0m labapi.service - Lab API (FastAPI on 127.0.0.1:9001)
+     Loaded: loaded (/etc/systemd/system/labapi.service; enabled; vendor preset: enabled)
+     Active: [0;1;32mactive (running)[0m since Tue 2025-11-04 06:37:52 UTC; 7min ago
+   Main PID: 1784 (python3)
+      Tasks: 7 (limit: 9250)
+     Memory: 37.2M
+        CPU: 1.202s
+     CGroup: /system.slice/labapi.service
+             └─1784 /usr/bin/python3 -m uvicorn app_core:app --host 127.0.0.1 --port 9001 --proxy-headers
+
+Nov 04 06:43:45 377910 python3[1784]: INFO:     94.156.148.94:0 - "GET /v1/notify?role=clerk HTTP/1.1" 404 Not Found
+Nov 04 06:43:45 377910 python3[1784]: INFO:     94.156.148.94:0 - "GET /v1/admissions?q=&status= HTTP/1.1" 404 Not Found
+Nov 04 06:44:41 377910 python3[1784]: INFO:     127.0.0.1:41680 - "GET /api/v1/health HTTP/1.1" 200 OK
+Nov 04 06:44:50 377910 python3[1784]: INFO:     94.156.148.94:0 - "GET /v1/notify?role=clerk HTTP/1.1" 404 Not Found
+Nov 04 06:44:51 377910 python3[1784]: INFO:     94.156.148.94:0 - "GET /v1/health HTTP/1.1" 404 Not Found
+Nov 04 06:44:52 377910 python3[1784]: INFO:     94.156.148.94:0 - "GET /v1/notify?role=clerk HTTP/1.1" 404 Not Found
+Nov 04 06:44:52 377910 python3[1784]: INFO:     94.156.148.94:0 - "GET /v1/admissions?q=&status= HTTP/1.1" 404 Not Found
+Nov 04 06:45:07 377910 python3[1784]: INFO:     94.156.148.94:0 - "GET /v1/notify?role=clerk HTTP/1.1" 404 Not Found
+Nov 04 06:45:19 377910 python3[1784]: INFO:     94.156.148.94:0 - "POST /v1/admissions HTTP/1.1" 404 Not Found
+Nov 04 06:45:22 377910 python3[1784]: INFO:     94.156.148.94:0 - "GET /v1/notify?role=clerk HTTP/1.1" 404 Not Found

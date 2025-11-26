@@ -1,0 +1,74 @@
+/* patient-balloon.css - balloon two-distance style */
+.routeBalloon {
+  margin-top:12px;
+  display:flex;
+  gap:10px;
+  align-items:center;
+  justify-content:space-between;
+  background: linear-gradient(180deg,#0f1b2d 0%, #111826 100%);
+  border: 1px solid rgba(45,65,90,0.8);
+  border-radius: 14px;
+  padding:10px 12px;
+  color: #eaf2ff;
+  box-shadow: 0 6px 18px rgba(6,18,34,0.6);
+  font-family: inherit;
+}
+.routeLeft {
+  display:flex;
+  gap:10px;
+  align-items:center;
+}
+.routePin {
+  width:42px;
+  height:42px;
+  border-radius:50%;
+  background: linear-gradient(135deg,#2c6fff,#1b98ff);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:18px;
+  color:white;
+  box-shadow: 0 4px 10px rgba(34,76,150,0.35);
+}
+.routeText {
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.routeTitle { font-weight:700; font-size:14px; color:#eaf2ff; }
+.routeSub { font-size:13px; color:#9fbbe0; }
+
+.routeDistances {
+  display:flex;
+  gap:8px;
+  align-items:center;
+}
+.distBox {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.03);
+  padding:8px 10px;
+  border-radius:10px;
+  text-align:center;
+  min-width:88px;
+}
+.distKm { font-weight:700; font-size:15px; color:#ffd700; }
+.distTime { font-size:12px; color:#bcd6f0; }
+
+/* action button */
+.routeActions { display:flex; gap:8px; align-items:center; }
+.mapBtn {
+  background:#1f6cff;
+  color:white;
+  border:none;
+  padding:8px 10px;
+  border-radius:10px;
+  cursor:pointer;
+  font-weight:600;
+}
+.mapBtn.secondary { background:#243748; }
+
+/* responsive */
+@media(max-width:520px){
+  .routeBalloon{flex-direction:column;align-items:flex-start}
+  .routeDistances{width:100%;justify-content:space-between}
+}

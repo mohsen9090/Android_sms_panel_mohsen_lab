@@ -1,0 +1,27 @@
+:root {
+  --red:#ff4b4b; --blue:#007aff; --orange:#ffb200;
+  --bg:#0e1420; --card:#141f2f; --txt:#f5f8ff; --ok:#21c97a;
+}
+body {
+  margin:0; font-family:'Vazirmatn',Tahoma,sans-serif;
+  background:linear-gradient(135deg,var(--bg) 0%,#121a27 100%);
+  color:var(--txt);
+}
+h1 {text-align:center; color:var(--orange); margin-top:18px;}
+.card {
+  background:rgba(255,255,255,0.05);
+  border:1px solid rgba(255,255,255,0.08);
+  border-radius:16px; padding:16px; margin:12px auto; max-width:900px;
+  box-shadow:0 0 15px rgba(0,0,0,0.4);
+}
+button {
+  background:linear-gradient(90deg,var(--red),var(--blue));
+  color:#fff; border:none; padding:10px 16px; border-radius:10px;
+  font-weight:bold; cursor:pointer; transition:.2s;
+}
+button:hover {transform:scale(1.05); opacity:.9;}
+.toast {display:none;margin-top:10px;padding:10px;border-radius:8px;}
+.toast.show{display:block}
+.okmsg{background:#0f352b;color:#aaf0d1}
+.errmsg{background:#3a1316;color:#ffb6c1}
+input{width:100%;padding:10px;margin:6px 0;border-radius:8px;border:none;background:#1b2537;color:#fff;}

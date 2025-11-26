@@ -1,0 +1,83 @@
+<!doctype html><html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/><meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="0"/>
+<title>LAB24 • Lab</title>
+<link rel="stylesheet" href="/panel/_shared.css?v=1760357263">
+</head>
+<body>
+<div class="wrap">
+  <div id="topbar" class="card"><div class="switch"><input id="light" type="checkbox"><label for="light">روشن</label></div><h1 style="margin:0">LAB24 • Lab</h1><div></div></div>
+
+  <div class="card">
+    <div class="grid">
+      <input id="op" placeholder="شناسه اپراتور (L01)">
+      <select id="st"><option value="">همه</option><option>sent_to_lab</option><option>registered</option><option>processing</option><option>completed</option><option>returned</option></select>
+      <input id="q" placeholder="جستجو: نام/کدملی/ADM…">
+    </div>
+    <div class="btn-row" style="margin-top:10px"><button id="apply">اعمال</button><button id="reload" class="secondary">بازخوانی</button></div>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<div id="tlModal" class="modal" aria-hidden="true">
+  <div class="win">
+    <div class="head"><div style="font-weight:700">تایملاین پذیرش <span id="tlAdm" class="badge"></span></div><button class="secondary close" id="tlClose">بستن</button></div>
+    <div id="tlBody"></div>
+  </div>
+</div>
+
+<script>
+const API='/api/v1', $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+const THEME_KEY='lab24_theme'; function applyTheme(){ const th=localStorage.getItem(THEME_KEY)||'dark'; document.documentElement.classList.toggle('light', th==='light'); $("#light").checked=(th==='light'); }
+$("#light").onchange=()=>{localStorage.setItem(THEME_KEY,$("#light").checked?'light':'dark'); applyTheme();}; applyTheme();
+const faDate = s => { try{const d=new Date(((s||'').replace(' ','T')+'Z')); return new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeStyle:'short'}).format(d);}catch(e){return s||'—'} };
+function rowTL(it){ return it.type==='msg'? `<div class="tl-item"><div class="meta">🗨️ ${it.role} • ${faDate(it.created_at)}</div>${it.text||''}</div>`
+: `<div class="tl-item"><div class="meta">📎 ${it.role} • ${faDate(it.created_at)}</div><a class="link" target="_blank" href="/${it.file_path}">${it.kind||'file'}</a></div>`; }
+async function openTimeline(id, code){ $("#tlAdm").textContent=code||''; $("#tlBody").innerHTML='<div class="small">در حال بارگذاری…</div>'; $("#tlModal").style.display='flex';
+  const j=await (await fetch(API+'/thread?'+new URLSearchParams({admission_id:id}),{cache:'no-store'})).json(); $("#tlBody").innerHTML=(j.items||[]).map(rowTL).join('')||'<div class="small">—</div>'; }
+$("#tlClose").onclick=()=> $("#tlModal").style.display='none';
+$("#tlModal").addEventListener('click',e=>{if(e.target.id==='tlModal') $("#tlModal").style.display='none';});
+
+async function fetchList(){ const r=await fetch(API+'/admissions?'+new URLSearchParams({q:$("#q").value.trim(),status:$("#st").value}),{cache:'no-store'}); return r.json(); }
+async function render(){
+  const L=$("#list"); L.innerHTML='<div class="card small">در حال بارگذاری…</div>';
+  const data=await fetchList(); L.innerHTML='';
+  (data.admissions||[]).forEach(a=>{
+    const el=document.createElement('div'); el.className='card';
+    el.innerHTML=`
+      <div style="display:flex;gap:10px;align-items:center;justify-content:space-between">
+        <div><span class="badge">${a.adm_code}</span> — <span class="badge">${a.status}</span></div>
+        <div class="small">${faDate(a.created_at)}</div>
+      </div>
+      <div class="hr"></div>
+      <div class="grid">
+        <div><div class="small">نام</div>${(a.first_name||'')+' '+(a.last_name||'')}</div>
+        <div><div class="small">کد ملی</div><div class="num">${a.national_id||'—'}</div></div>
+        <div><div class="small">آزمایشها</div>${a.tests||'—'}</div>
+        <div><div class="small">کُد نمونه</div><input class="sample" placeholder="TBT-YYMMDD-XXX" value="${a.sample_code||''}"></div>
+        <div><div class="small">یادداشت نتیجه</div><input class="note" placeholder="توضیح…" value="${a.result_note||''}"></div>
+        <div><div class="small">نتیجه (PDF/عکس)</div><label class="secondary" style="padding:12px 14px;cursor:pointer">آپلود<input type="file" class="up" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp"></label></div>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="ok accept">پذیرش بسته</button>
+        <button class="secondary proc">Processing</button>
+        <button class="ok done">اتمام</button>
+        <button class="warn back">برگشت</button>
+        <button class="ok btnTL">نمایش تایملاین</button>
+        ${a.file_path?('<a class="link" target="_blank" href="/'+a.file_path+'">کارت پذیرش</a>'):''}
+        ${a.result_pdf?(' • <a class="link" target="_blank" href="/'+a.result_pdf+'">نتیجه</a>'):''}
+      </div>`;
+    const sample=el.querySelector('.sample'), note=el.querySelector('.note'), up=el.querySelector('.up');
+    el.querySelector('.accept').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',$("#op").value||'L00');fd.append('sample_code',sample.value||'');const r=await fetch(API+'/lab/accept',{method:'POST',body:fd});const j=await r.json().catch(()=>({})); if(j.sample_code && !sample.value) sample.value=j.sample_code; render();};
+    el.querySelector('.proc').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',$("#op").value||'L00');await fetch(API+'/lab/processing',{method:'POST',body:fd}); render();};
+    el.querySelector('.done').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',$("#op").value||'L00');fd.append('result_note',note.value||''); if(up.files[0]) fd.append('result_pdf',up.files[0]); await fetch(API+'/lab/complete',{method:'POST',body:fd}); render();};
+    el.querySelector('.back').onclick=async()=>{const reason=prompt('علت برگشت؟',note.value||''); if(reason===null) return; const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',$("#op").value||'L00');fd.append('reason',reason); await fetch(API+'/lab/reject',{method:'POST',body:fd}); render();};
+    el.querySelector('.btnTL').onclick=()=>openTimeline(a.id,a.adm_code);
+    L.appendChild(el);
+  });
+}
+$("#apply").onclick=render; $("#reload").onclick=render; render();
+</script>
+</body></html>

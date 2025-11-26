@@ -1,0 +1,826 @@
+<script>if(!localStorage.getItem("lab_logged_in")){location.href="/panel/lab-login.html";}</script>
+<!doctype html><html lang="fa" dir="rtl">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d1117">
+<script>document.addEventListener("DOMContentLoaded",()=>{document.body.style.webkitTouchCallout="none";document.body.style.webkitUserSelect="none";document.body.style.msTouchAction="manipulation";document.body.style.touchAction="manipulation";});</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
+<meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="0"/>
+<title>پنل اپراتور آزمایشگاه — سینک + نوتیف</title>
+<link rel="stylesheet" href="/panel/_shared.css">
+<style>
+.badge.mini{font-size:12px;padding:4px 8px;opacity:.95}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid #8fb6ff;border-top-color:transparent;border-radius:50%;vertical-align:-2px;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.lockBox{margin-top:8px;background:#2a1a1a;border:1px solid #5a2a2a;color:#ffb3b3;padding:10px 12px;border-radius:10px}
+.actions button:disabled{opacity:.5;cursor:not-allowed}
+.status-badge-closed{background:#6a1b1b !important;color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>پنل اپراتور آزمایشگاه</h1>
+
+  <div class="card">
+    <div class="grid">
+      <input id="op" placeholder="شناسه اپراتور (مثلاً L01)">
+      <select id="st">
+        <option value="">همه وضعیتها</option>
+        <option>sent_to_lab</option><option>registered</option><option>processing</option>
+        <option>completed</option><option>returned</option>
+      </select>
+      <input id="q" placeholder="جستجو: نام/کدملی/ADM…">
+    </div>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button id="apply">اعمال</button>
+      <button id="reload" class="secondary">بازخوانی</button>
+      <button id="syncBtn" class="secondary">همگامسازی</button>
+      <span id="syncStat" class="badge mini">sync: --</span>
+      <span id="busy" style="display:none" class="spinner"></span>
+    </div>
+    <div id="t" class="toast"></div>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<script>
+const API='/api/v1';
+const LSK='lab_cache_v1';
+const syncStat=document.getElementById('syncStat');
+const busy=document.getElementById('busy');
+const listBox=document.getElementById('list');
+const qs=new URLSearchParams(location.search); if(qs.get('q')) document.getElementById('q').value=qs.get('q');
+const toast=(m,ok=true)=>{const t=document.getElementById('t');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1900);};
+
+function tsNow(){return new Date().toISOString().replace('T',' ').split('.')[0];}
+function setBusy(v){busy.style.display=v?'inline-block':'none';}
+function setSyncLabel(txt,ok){syncStat.textContent='sync: '+txt; syncStat.style.opacity=ok?1:.65;}
+
+function cacheSave(obj){ try{localStorage.setItem(LSK, JSON.stringify(obj));}catch(e){} }
+function cacheLoad(){ try{const s=localStorage.getItem(LSK); return s?JSON.parse(s):null;}catch(e){return null;} }
+
+/* شبکه با آنتیکش + timeout */
+async function fetchAdmissions(params){
+  const q=new URLSearchParams(params||{}); q.append('_', Date.now());
+  const ctrl=new AbortController(); const to=setTimeout(()=>ctrl.abort(), 9000);
+  try{
+    const r=await fetch(API+'/admissions?'+q.toString(),{cache:'no-store',signal:ctrl.signal,headers:{'pragma':'no-cache','cache-control':'no-store'}});
+    clearTimeout(to); const j=await r.json().catch(()=>({}));
+    return j && j.admissions ? j.admissions : [];
+  }catch(e){ clearTimeout(to); return null; }
+}
+function TL(items){
+  return '<div class="thread">'+
+    (items.map(it=> it.type==='msg'
+      ? ('🗨️ '+it.role+' • '+it.created_at+' — '+(it.text||''))
+      : ('📎 '+it.role+' • '+it.created_at+' — <a class="link" target="_blank" href="/'+it.file_path+'">'+(it.kind||'file')+'</a>')
+    ).join('<br>') || '—') + '</div>';
+}
+async function loadTL(id,box){
+  try{ const r=await fetch(API+'/thread?'+new URLSearchParams({admission_id:id}),{cache:'no-store'});
+       const j=await r.json().catch(()=>({items:[]})); box.innerHTML=TL(j.items||[]); }
+  catch(e){ box.innerHTML=TL([]); }
+}
+
+function renderList(arr){
+  listBox.innerHTML='';
+  if(!arr || !arr.length){ listBox.innerHTML='<div class="card">موردی یافت نشد.</div>'; return; }
+
+  arr.forEach(a=>{
+    const closed = (a.status==='completed');
+    const returned = (a.status==='returned');
+
+    const el=document.createElement('div'); el.className='card';
+    el.innerHTML =
+      '<div>'
+        +'<span class="badge">'+(a.adm_code||a.admission_code||'')+'</span> — '
+        +'<span class="badge '+(closed||returned?'status-badge-closed':'')+'">'+(a.status||'')+'</span>'
+        +(a.file_path?' • <a class="link" target="_blank" href="/'+a.file_path+'">کارت</a>':'')
+        +(a.result_pdf?' • <a class="link" target="_blank" href="/'+a.result_pdf+'">نتیجه</a>':'')
+      +'</div>'
+      +'<div class="grid">'
+        +'<div class="cell"><div class="ttl">پذیرش</div>'+((a.first_name||'')+' '+(a.last_name||''))+'</div>'
+        +'<div class="cell"><div class="ttl">کد ملی</div><div class="num">'+(a.national_id||'—')+'</div></div>'
+        +'<div class="cell"><div class="ttl">آزمایشها</div>'+(a.tests||'—')+'</div>'
+        +'<div class="cell"><div class="ttl">کُد نمونه</div><input class="sample" placeholder="TBT-YYMMDD-XXX" value="'+(a.sample_code||'')+'" '+(closed?'disabled':'')+'></div>'
+        +'<div class="cell"><div class="ttl">یادداشت نتیجه</div><input class="note" placeholder="توضیح…" value="'+(a.result_note||'')+'" '+(closed?'disabled':'')+'></div>'
+        +'<div class="cell"><div class="ttl">نتیجه (PDF/عکس)</div><label class="secondary" style="padding:8px 10px;cursor:pointer"><input type="file" class="up" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp" '+(closed?'disabled':'')+'>آپلود</label></div>'
+      +'</div>'
+      +'<div class="actions" style="margin-top:8px">'
+        +'<button class="ok accept" '+(closed?'disabled':'')+'>پذیرش بسته</button>'
+        +'<button class="secondary proc" '+(closed?'disabled':'')+'>Processing</button>'
+        +'<button class="ok done" '+(closed?'disabled':'')+'>اتمام</button>'
+        +'<button class="warn back" '+(closed?'disabled':'')+'>برگشت</button>'
+        +'<label class="secondary" style="padding:8px 10px;cursor:pointer"><input type="file" class="u2clerk" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp" '+(closed?'disabled':'')+'>فایل به منشی</label>'
+        +'<input class="msg" placeholder="پیام به منشی/خونگیر…" '+(closed?'disabled':'')+'> <button class="secondary send" '+(closed?'disabled':'')+'>ارسال پیام</button>'
+      +'</div>'
+      +(closed?'<div class="lockBox">🔒 این پذیرش بسته شده و قابل ویرایش نیست.</div>':'')
+      +'<div class="ttl" style="margin-top:6px">تایملاین</div><div class="boxTl">—</div>';
+
+    const sample=el.querySelector('.sample'), note=el.querySelector('.note'),
+          up=el.querySelector('.up'), msg=el.querySelector('.msg'),
+          boxTl=el.querySelector('.boxTl'), u2c=el.querySelector('.u2clerk');
+
+    if(!closed){
+      el.querySelector('.accept').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');fd.append('sample_code',sample.value||'');const r=await fetch(API+'/lab/accept',{method:'POST',body:fd});const j=await r.json().catch(()=>({}));if(j.sample_code && !sample.value) sample.value=j.sample_code;toast('ثبت شد');loadTL(a.id,boxTl);sync(false);}
+      el.querySelector('.proc').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');await fetch(API+'/lab/processing',{method:'POST',body:fd});toast('Processing');loadTL(a.id,boxTl);sync(false);}
+      el.querySelector('.done').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');fd.append('result_note',note.value||'');if(up.files[0])fd.append('result_pdf',up.files[0]);await fetch(API+'/lab/complete',{method:'POST',body:fd});toast('نتیجه ثبت شد');loadTL(a.id,boxTl);sync(false);}
+      el.querySelector('.back').onclick=async()=>{const reason=prompt('علت برگشت؟',note.value||'');if(reason===null)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');fd.append('reason',reason);await fetch(API+'/lab/reject',{method:'POST',body:fd});toast('برگشت داده شد');loadTL(a.id,boxTl);sync(false);}
+      el.querySelector('.send').onclick=async()=>{const m=msg.value.trim();if(!m)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('role','lab');fd.append('text',m);await fetch(API+'/msg/add',{method:'POST',body:fd});msg.value='';toast('پیام ارسال شد');loadTL(a.id,boxTl);};
+    }
+
+    listBox.appendChild(el);
+    loadTL(a.id,boxTl);
+  });
+}
+
+/* سینک مرکزی */
+let syncing=false;
+async function sync(force=true){
+  if(syncing) return;
+  syncing=true; setBusy(true);
+  const qv=(document.getElementById('q').value||'').trim();
+  const st=(document.getElementById('st').value||'');
+  const net=await fetchAdmissions({q:qv,status:st});
+  const now=tsNow();
+
+  if(Array.isArray(net)){
+    renderList(net);
+    cacheSave({ts:now, q:qv, st:st, list:net});
+    setSyncLabel(now, true);
+  }else{
+    const c=cacheLoad();
+    if(c && Array.isArray(c.list) && (!force || ((c.q||'')===qv && (c.st||'')===st))){
+      renderList(c.list);
+      setSyncLabel((c.ts||now)+' (cache)', false);
+      toast('شبکه نبود — از کش نمایش داده شد', false);
+    }else{
+      renderList([]);
+      setSyncLabel(now,false);
+      toast('نه شبکه، نه کش — لیست خالی', false);
+    }
+  }
+  setBusy(false); syncing=false;
+}
+
+/* دکمهها */
+document.getElementById('apply').onclick=()=>sync(true);
+document.getElementById('reload').onclick=()=>sync(true);
+document.getElementById('syncBtn').onclick=()=>{ try{localStorage.removeItem(LSK);}catch(e){} sync(true); };
+
+/* فوکوس/برگشت/آنلاین => سینک مجدد */
+window.addEventListener('pageshow', (e)=>{ if(e.persisted) sync(true); });
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') sync(false); });
+window.addEventListener('online', ()=> sync(false));
+
+/* شروع */
+sync(true);
+</script>
+
+<!-- نوتیف اختصاصی آزمایشگاه -->
+<link rel="stylesheet" href="/panel/phleb-bell.css">
+<script src="/panel/lab-bell.js?v=1762204091"></script>
+<script src="/panel/_bluefab_v4.js?v=1"></script>
+<!-- LAB_TL_V2_START -->
+<script>
+(function(){
+
+  // پچ یک پذیرش
+  function patchThread(th){
+    try{
+      var lock = th.querySelector('.lockBox');
+      if(!lock) return;    // فقط پذیرش‌های قفل‌شده
+
+      var tl = th.querySelector('.boxTl');
+      if(!tl) return;
+
+      if(tl.dataset.labPatched === '1') return;
+      tl.dataset.labPatched = '1';
+
+      // مخفی اولیه
+      tl.style.display = 'none';
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'نمایش تایم‌لاین ⬇️';
+      btn.style.cssText = [
+        'width:100%',
+        'margin:8px 0',
+        'padding:10px',
+        'background:#1d2633',
+        'color:#dceaff',
+        'border:1px solid #2e4053',
+        'border-radius:8px',
+        'cursor:pointer',
+        'font-size:14px'
+      ].join(';');
+
+      var open = false;
+      function apply(){
+        if(open){
+          tl.style.display = 'block';
+          btn.textContent = 'بستن تایم‌لاین ⬆️';
+        } else {
+          tl.style.display = 'none';
+          btn.textContent = 'نمایش تایم‌لاین ⬇️';
+        }
+      }
+      apply();
+
+      btn.addEventListener('click', function(){
+        open = !open;
+        apply();
+      });
+
+      if (tl.parentNode){
+        tl.parentNode.insertBefore(btn, tl);
+      }
+
+    }catch(e){}
+  }
+
+  // اسکن کل لیست
+  function scanAll(){
+    document.querySelectorAll('.thread').forEach(patchThread);
+  }
+
+  // آماده شدن اولیه
+  if (document.readyState === 'complete' || document.readyState === 'interactive'){
+    setTimeout(scanAll, 500);
+  } else {
+    document.addEventListener('DOMContentLoaded', function(){
+      setTimeout(scanAll, 500);
+    });
+  }
+
+  // واکنش به پذیرش‌های جدید (بعد از «اعمال» و …)
+  var list = document.getElementById('list');
+  if (list && window.MutationObserver){
+    var obs = new MutationObserver(function(muts){
+      muts.forEach(function(m){
+        if (!m.addedNodes) return;
+        m.addedNodes.forEach(function(n){
+          if (n.nodeType !== 1) return;
+          if (n.classList && n.classList.contains('thread')){
+            patchThread(n);
+          } else if (n.querySelectorAll){
+            n.querySelectorAll('.thread').forEach(patchThread);
+          }
+        });
+      });
+    });
+    obs.observe(list, {childList:true, subtree:true});
+  }
+
+})();
+</script>
+<!-- LAB_TL_V2_END -->
+
+</body></html>
+
+
+<script src="/panel/_bluefab_v4.js?v=1"></script>
+<!-- LAB_TL_V2_START -->
+<script>
+(function(){
+
+  // پچ یک پذیرش
+  function patchThread(th){
+    try{
+      var lock = th.querySelector('.lockBox');
+      if(!lock) return;    // فقط پذیرش‌های قفل‌شده
+
+      var tl = th.querySelector('.boxTl');
+      if(!tl) return;
+
+      if(tl.dataset.labPatched === '1') return;
+      tl.dataset.labPatched = '1';
+
+      // مخفی اولیه
+      tl.style.display = 'none';
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'نمایش تایم‌لاین ⬇️';
+      btn.style.cssText = [
+        'width:100%',
+        'margin:8px 0',
+        'padding:10px',
+        'background:#1d2633',
+        'color:#dceaff',
+        'border:1px solid #2e4053',
+        'border-radius:8px',
+        'cursor:pointer',
+        'font-size:14px'
+      ].join(';');
+
+      var open = false;
+      function apply(){
+        if(open){
+          tl.style.display = 'block';
+          btn.textContent = 'بستن تایم‌لاین ⬆️';
+        } else {
+          tl.style.display = 'none';
+          btn.textContent = 'نمایش تایم‌لاین ⬇️';
+        }
+      }
+      apply();
+
+      btn.addEventListener('click', function(){
+        open = !open;
+        apply();
+      });
+
+      if (tl.parentNode){
+        tl.parentNode.insertBefore(btn, tl);
+      }
+
+    }catch(e){}
+  }
+
+  // اسکن کل لیست
+  function scanAll(){
+    document.querySelectorAll('.thread').forEach(patchThread);
+  }
+
+  // آماده شدن اولیه
+  if (document.readyState === 'complete' || document.readyState === 'interactive'){
+    setTimeout(scanAll, 500);
+  } else {
+    document.addEventListener('DOMContentLoaded', function(){
+      setTimeout(scanAll, 500);
+    });
+  }
+
+  // واکنش به پذیرش‌های جدید (بعد از «اعمال» و …)
+  var list = document.getElementById('list');
+  if (list && window.MutationObserver){
+    var obs = new MutationObserver(function(muts){
+      muts.forEach(function(m){
+        if (!m.addedNodes) return;
+        m.addedNodes.forEach(function(n){
+          if (n.nodeType !== 1) return;
+          if (n.classList && n.classList.contains('thread')){
+            patchThread(n);
+          } else if (n.querySelectorAll){
+            n.querySelectorAll('.thread').forEach(patchThread);
+          }
+        });
+      });
+    });
+    obs.observe(list, {childList:true, subtree:true});
+  }
+
+})();
+</script>
+<!-- LAB_TL_V2_END -->
+
+</body>
+
+<!-- ### LAB-ADMISSION-UPLOADER-START ### -->
+<style>
+#lab-sheet{position:fixed;inset:0;background:#0008;z-index:2147483600;display:none;align-items:flex-end}
+#lab-sheet .box{background:#0d1117;border-radius:16px 16px 0 0;padding:16px 16px 22px;width:100%;max-height:75vh;overflow:auto;border-top:1px solid #30363d}
+#lab-sheet h3{margin:0 0 10px;color:#58a6ff}
+#lab-codes{display:flex;flex-wrap:wrap;gap:8px}
+.lab-code{border:1px solid #30363d;background:#161b22;color:#fff;border-radius:8px;padding:8px 10px;cursor:pointer}
+.lab-code.pending,.lab-code.processing{border-color:#1f6feb}
+.lab-code.completed,.lab-code.closed{opacity:.45;pointer-events:none}
+#lab-manual{margin-top:10px;display:flex;gap:8px}
+#lab-manual input{flex:1;background:#0b1320;border:1px solid #30363d;color:#fff;border-radius:8px;padding:10px}
+#lab-manual button{background:#238636;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-weight:700}
+#lab-cancel{background:#444;border:none;color:#fff;border-radius:8px;padding:10px 14px;margin-top:10px}
+.lab-flash{outline:2px solid #1f6feb;box-shadow:0 0 0 4px #1f6feb55;border-radius:10px;animation:flash .9s linear 1}
+@keyframes flash{0%{box-shadow:0 0 0 0 #1f6feb55}100%{box-shadow:0 0 0 12px #1f6feb00}}
+</style>
+
+<div id="lab-sheet" role="dialog" aria-modal="true">
+  <div class="box">
+    <h3>انتخاب پذیرش باز</h3>
+    <div id="lab-codes"></div>
+    <div id="lab-manual">
+      <input id="lab-manual-code" placeholder="یا دستی… مثل ADM0034" inputmode="latin" dir="ltr" autocomplete="off">
+      <button id="lab-choose">انتخاب فایل</button>
+    </div>
+    <button id="lab-cancel">بستن</button>
+    <!-- input اختصاصی ما؛ با data-flag تا اسکریپت‌های قدیمی بایند نشن -->
+    <input id="lab-file" data-lab-private="1" type="file" accept="image/*,application/pdf" style="display:none">
+  </div>
+</div>
+
+<script>
+(()=>{
+function scrapeAdmissions(){
+  const items=[], seen=new Set();
+  // 1) data-attr
+  document.querySelectorAll('[data-adm],[data-patient-code]').forEach(el=>{
+    const code=el.dataset.adm||el.dataset.patientCode; if(!code) return;
+    const txt=(el.closest('*')?.textContent||'').toLowerCase();
+    const st=/pending|processing/.test(txt)?'pending':/completed|closed|قفل/.test(txt)?'completed':'';
+    if(!seen.has(code)){seen.add(code);items.push({code,status:st,el});}
+  });
+  // 2) fallback regex
+  if(items.length===0){
+    Array.from(document.querySelectorAll('div,span,section,article,li,header,main,aside')).forEach(el=>{
+      const ms=(el.textContent||'').match(/ADM\d{3,6}/g);
+      if(ms){ ms.forEach(code=>{
+        if(!seen.has(code)){ seen.add(code);
+          const t=(el.textContent||'').toLowerCase();
+          const st=/pending|processing/.test(t)?'pending':/completed|closed|قفل/.test(t)?'completed':'';
+          items.push({code,status:st,el});
+        }
+      });}
+    });
+  }
+  items.sort((a,b)=>{
+    const aw=(a.status==='pending'||a.status==='processing')?0:1;
+    const bw=(b.status==='pending'||b.status==='processing')?0:1;
+    return aw-bw || a.code.localeCompare(b.code);
+  });
+  return items;
+}
+function highlight(el){
+  const card=el.closest('.card,.panel,.box,div')||el;
+  card.classList.add('lab-flash'); setTimeout(()=>card.classList.remove('lab-flash'), 900);
+  card.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+const sheet=document.getElementById('lab-sheet');
+const list=document.getElementById('lab-codes');
+const inp=document.getElementById('lab-manual-code');
+const chooseBtn=document.getElementById('lab-choose');
+const cancelBtn=document.getElementById('lab-cancel');
+const fileInput=document.getElementById('lab-file');
+
+let chosenCode='';
+
+function openSheet(){
+  list.innerHTML=''; chosenCode='';
+  const items=scrapeAdmissions();
+  if(items.length===0){
+    const p=document.createElement('div'); p.style.cssText='color:#bbb;margin:8px 0 14px';
+    p.textContent='پذیرشِ بازی پیدا نشد؛ دستی وارد کنید.'; list.appendChild(p);
+  }else{
+    items.forEach(it=>{
+      const b=document.createElement('button');
+      b.type='button'; b.className='lab-code '+(it.status||''); b.textContent=it.code+(it.status?(' • '+it.status):'');
+      b.onclick=()=>{ chosenCode=it.code; inp.value=it.code; highlight(it.el); };
+      list.appendChild(b);
+    });
+  }
+  sheet.style.display='flex';
+}
+function closeSheet(){ sheet.style.display='none'; }
+
+cancelBtn.addEventListener('click', closeSheet);
+
+chooseBtn.addEventListener('click', ()=>{
+  chosenCode = (inp.value||'').trim() || chosenCode;
+  if(!/^ADM\d{3,6}$/i.test(chosenCode)){ alert('کد پذیرش نامعتبر (ADMxxxx)'); return; }
+  fileInput.click();
+});
+
+// 🛡️ مهم: جلوگیری از لیسنرهای قدیمی روی input[type=file]
+fileInput.addEventListener('change', function onChange(e){
+  // در capture phase ثبت می‌کنیم تا قبل از هر listener دیگری اجرا شود
+}, {capture:true, once:false});
+fileInput.addEventListener('change', function(e){
+  // قطع کامل bubbling و اجرای سایر listenerها
+  if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+  if(e.stopPropagation) e.stopPropagation();
+  if(e.preventDefault) e.preventDefault();
+
+  const f=fileInput.files && fileInput.files[0];
+  if(!f){ return; }
+
+  const fd=new FormData();
+  fd.append('patient_code', chosenCode);
+  fd.append('file', f);
+
+
+  .then(r=>r.json())
+  .then(j=>{
+    if(j.status==='ok'){
+      alert('✅ ثبت شد برای '+chosenCode);
+      try{
+        const it=(scrapeAdmissions().find(x=>x.code===chosenCode));
+        if(it){
+          const host=it.el.closest('.card,.panel,.box,div')||it.el;
+          const line=document.createElement('div');
+          line.style.cssText='margin:6px 0;color:#9ecbff;font-size:12px';
+          line.innerHTML='📎 <b>to_clerk</b> • فایل بارگذاری شد';
+          host.appendChild(line); highlight(host);
+        }
+      }catch(_){}
+    }else{
+      alert('⚠️ پاسخ نامعتبر: '+JSON.stringify(j));
+    }
+  })
+  .catch(err=>{ console.error(err); alert('❌ خطای شبکه/آپلود'); })
+}, {capture:true}); // ← capture=true برای پیش‌دستی بر بقیه
+
+})();
+</script>
+<!-- ### LAB-ADMISSION-UPLOADER-END ### -->
+<!-- ### LAB-UPLOAD-FIX-START ### -->
+<script>
+document.addEventListener('DOMContentLoaded', ()=>{
+
+  const fileInput=document.createElement('input');
+  fileInput.type='file';
+  fileInput.accept='image/*,application/pdf';
+  fileInput.style.display='none';
+  document.body.appendChild(fileInput);
+
+    let codeList=[...document.querySelectorAll('*')]
+      .map(el=>el.textContent?.match(/ADM\d{3,6}/g))
+      .flat().filter(Boolean);
+    codeList=[...new Set(codeList)];
+
+    let codePrompt = 'کد پذیرش را وارد کنید:';
+    if(codeList.length>0){
+      codePrompt += '\n\nپذیرش‌های موجود:\n' + codeList.join(' , ');
+    }
+
+    const code = prompt(codePrompt,'')?.trim()?.toUpperCase();
+    if(!/^ADM\d{3,6}$/.test(code||'')){ alert('کد پذیرش معتبر نیست'); return; }
+
+    const nidGuess = document.querySelector(`[data-patient-code="${code}"] input[type=text]`)?.value
+                     || document.querySelector(`[data-patient-code="${code}"]`)?.innerText?.match(/\b\d{8,12}\b/)?.[0]
+                     || prompt('کد ملی بیمار را وارد کنید (برای '+code+'):','');
+
+    if(!nidGuess){ alert('کد ملی یافت نشد'); return; }
+
+    fileInput.onchange=()=>{
+      const f=fileInput.files[0];
+      if(!f){ alert('فایل انتخاب نشد'); return; }
+
+      const fd=new FormData();
+      fd.append('patient_code', code);
+      fd.append('code', code);
+      fd.append('nid', nidGuess);
+      fd.append('file', f);
+
+        .then(r=>r.json())
+        .then(j=>{
+          if(j.status==='ok'||j.ok){ alert('✅ فایل برای '+code+' ثبت شد'); location.reload(); }
+          else alert('⚠️ پاسخ نامعتبر: '+JSON.stringify(j));
+        })
+        .catch(e=>alert('❌ خطا: '+e))
+    };
+
+    fileInput.click();
+  });
+});
+</script>
+<!-- ### LAB-UPLOAD-FIX-END ### -->
+<script src="/panel/_bluefab_android_v1.js?v=1"></script>
+<script src="/panel/_bluefab_lab_v1.js?v=1"></script>
+<script src="/panel/_bluefab_lab_v2_locked.js?v=1"></script>
+<!-- LAB_TIMELINE_PATCH_START -->
+<script>
+(function(){
+
+    function patchLab(){
+        // هر کارت پذیرش
+        document.querySelectorAll(".card").forEach(card => {
+
+            // پیدا کردن badge وضعیت
+            const badge = card.querySelector(".badge.red") 
+                       || card.previousElementSibling?.querySelector?.(".badge.red");
+
+            if(!badge) return;
+
+            const status = (badge.innerText || "").trim();
+
+            const completed = status.includes("completed");
+            const locked    = status.includes("قفل");
+
+            if(!(completed || locked)) return;
+
+            const tl = card.querySelector(".boxTl");
+            if(!tl) return;
+
+            if(tl.dataset.labPatch==="1") return;
+            tl.dataset.labPatch="1";
+
+            tl.style.display = "none";
+
+            const btn = document.createElement("button");
+            btn.textContent = "نمایش تایم‌لاین ⬇️";
+            btn.style.cssText = `
+                width:100%;
+                padding:10px;
+                margin:10px 0;
+                background:#1e1e1e;
+                color:#fff;
+                border:1px solid #444;
+                border-radius:8px;
+                cursor:pointer;
+                font-size:14px;
+            `;
+
+            let open=false;
+            function update(){
+                if(open){
+                    tl.style.display="block";
+                    btn.textContent="بستن تایم‌لاین ⬆️";
+                } else {
+                    tl.style.display="none";
+                    btn.textContent="نمایش تایم‌لاین ⬇️";
+                }
+            }
+            update();
+
+            btn.onclick = ()=>{ open=!open; update(); };
+
+            tl.parentNode.insertBefore(btn, tl);
+        });
+    }
+
+    // اجرا اولیه
+    document.addEventListener("DOMContentLoaded", ()=>setTimeout(patchLab,500));
+
+    // وقتی اعمال / بازخوانی / جستجو زده شد
+    document.addEventListener("click", e=>{
+        if(e.target.matches("button") 
+            && /اعمال|بازخوانی|جستجو/.test(e.target.innerText)){
+            setTimeout(patchLab, 800);
+        }
+    });
+
+})();
+</script>
+<!-- LAB_TIMELINE_PATCH_END -->
+<!-- LAB_THREAD_TL_START -->
+<script>
+(function(){
+
+    function patchLabNext(){
+
+        const threads = document.querySelectorAll(".thread");
+        if(!threads.length) return;
+
+        threads.forEach(th => {
+
+            const text = th.innerText || "";
+
+            // اگر این پذیرش بسته (completed یا closed)
+            const isClosed =
+                text.includes("completed") ||
+                text.includes("closed")   ||
+                text.includes("قفل");
+
+            if(!isClosed) return;
+
+            const tl = th.querySelector(".boxTl");
+            if(!tl) return;
+
+            if(tl.dataset.patched==="1") return;
+            tl.dataset.patched="1";
+
+            // مخفی کردن تایم‌لاین
+            tl.style.display="none";
+
+            // ساخت دکمه
+            const btn = document.createElement("button");
+            btn.textContent = "نمایش تایم‌لاین ⬇️";
+            btn.style.cssText = `
+                width:100%;
+                margin:8px 0;
+                padding:10px;
+                background:#1d2633;
+                color:#dceaff;
+                border:1px solid #2e4053;
+                border-radius:8px;
+                cursor:pointer;
+                font-size:14px;
+            `;
+
+            let open=false;
+
+            function apply(){
+                if(open){
+                    tl.style.display="block";
+                    btn.textContent="بستن تایم‌لاین ⬆️";
+                } else {
+                    tl.style.display="none";
+                    btn.textContent="نمایش تایم‌لاین ⬇️";
+                }
+            }
+            apply();
+
+            btn.onclick = ()=>{ open=!open; apply(); };
+
+            // اضافه کردن دکمه قبل از boxTl
+            tl.parentNode.insertBefore(btn, tl);
+
+        });
+    }
+
+    // اجرا اولیه
+    document.addEventListener("DOMContentLoaded", ()=>setTimeout(patchLabNext, 500));
+
+    // اجرای مجدد بعد از اعمال / جستجو / بازخوانی
+    document.addEventListener("click", e=>{
+        if(e.target.matches("button") &&
+            /اعمال|بازخوانی|جستجو/.test(e.target.innerText)){
+            setTimeout(patchLabNext, 700);
+        }
+    });
+
+})();
+</script>
+<!-- LAB_THREAD_TL_END -->
+<!-- LAB_REAL_TL_START -->
+<script>
+/*
+   LAB-NEXT GLOBAL TIMELINE v3
+   ✔ روی همه پذیرش‌ها کار می‌کند (pending, completed, locked)
+   ✔ فقط به .boxTl وابسته است
+   ✔ دکمه باز/بسته قبل timeline
+   ✔ جلوگیری از ۲ بار اجرا شدن
+*/
+(function(){
+
+    function patchOne(card){
+        try{
+            const tl = card.querySelector(".boxTl");
+            if(!tl) return;
+
+            if(tl.dataset.realGL === "1") return;
+            tl.dataset.realGL = "1";
+
+            // پنهان اولیه
+            tl.style.display = "none";
+
+            // ساخت دکمه
+            const btn = document.createElement("button");
+            btn.textContent = "نمایش تایم‌لاین ⬇️";
+            btn.style.cssText = `
+                width:100%;
+                margin:10px 0 5px 0;
+                padding:10px;
+                background:#1e1e2f;
+                color:#eaf4ff;
+                border:1px solid #34495e;
+                border-radius:8px;
+                cursor:pointer;
+                font-size:14px;
+            `;
+
+            let open = false;
+
+            function apply(){
+                if(open){
+                    tl.style.display = "block";
+                    btn.textContent = "بستن تایم‌لاین ⬆️";
+                } else {
+                    tl.style.display = "none";
+                    btn.textContent = "نمایش تایم‌لاین ⬇️";
+                }
+            }
+            apply();
+
+            btn.onclick = ()=>{ open=!open; apply(); };
+
+            // قرار دادن دکمه قبل از boxTl
+            tl.parentNode.insertBefore(btn, tl);
+
+        }catch(e){}
+    }
+
+    function scan(){
+        document.querySelectorAll(".card").forEach(card=>{
+            if(card.querySelector(".boxTl"))
+                patchOne(card);
+        });
+    }
+
+    // اجرای اولیه
+    document.addEventListener("DOMContentLoaded", ()=>setTimeout(scan,400));
+
+    // اسکن دوباره بعد از لیست‌های جدید
+    const list = document.getElementById("list");
+    if(list){
+        const obs = new MutationObserver(()=>scan());
+        obs.observe(list, {childList:true, subtree:true});
+    }
+
+    // روی دکمه‌های اعمال/بازخوانی/جستجو
+    document.addEventListener("click", e=>{
+        if(e.target.matches("button")
+           && /اعمال|بازخوانی|جستجو/.test(e.target.innerText)){
+            setTimeout(scan,600);
+        }
+    });
+
+})();
+</script>
+<!-- LAB_REAL_TL_END -->

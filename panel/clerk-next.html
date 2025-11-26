@@ -1,0 +1,499 @@
+<script>if(!localStorage.getItem("clerk_logged_in")){location.href="/panel/login.html";}</script>
+<script>
+if(!localStorage.getItem("clerk_logged_in")){location.href="/panel/clerk-login.html";}
+</script>
+<script>
+</script>
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/><meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="0"/>
+<title>پنل منشی — Clerk Ultra</title>
+<link rel="stylesheet" href="/panel/_shared.css?v=1762525842">
+<style>
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.small{font-size:12px;color:#8aa0bf}
+.btnrow{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dis{opacity:.55;pointer-events:none;filter:grayscale(25%)}
+.badge.lock{background:#53213a}.badge.ok{background:#214d53}.badge.warn{background:#5d3d0e}
+.thread a.link{color:#8fb6ff}
+</style></head><body><div class="wrap">
+
+<h1>پنل منشی</h1>
+
+<!-- ثبت پذیرش جدید -->
+<div class="card">
+  <h3 style="margin-top:0">ثبت پذیرش جدید 📝</h3>
+  <div class="grid">
+    <input id="fn" placeholder="نام">
+    <input id="ln" placeholder="نام خانوادگی">
+    <input id="nid" class="num" inputmode="numeric" maxlength="10" placeholder="کد ملی (۱۰رقمی)">
+    <input id="phone" class="num" inputmode="tel" placeholder="تلفن">
+    <input id="age" placeholder="سن">
+    <input id="addr" placeholder="آدرس">
+    <input id="base" placeholder="بیمه پایه">
+    <input id="extra" placeholder="بیمه تکمیلی (اختیاری)">
+    <input id="tests" placeholder="آزمایش‌ها (با , جدا)">
+  </div>
+  <div class="btnrow">
+    <label class="secondary" style="padding:8px 10px;cursor:pointer">📎 کارت پذیرش
+      <input type="file" id="card" style="display:none" accept=".png,.jpg,.jpeg,.webp,.pdf,.heic,.heif">
+    </label>
+    <button id="submit" class="ok">ذخیره پذیرش 📩</button>
+    <span class="small">بعد از ثبت، از لیست پایین می‌تونی پیام/فایل بفرستی و کارت/تایم‌لاین رو ببینی.</span>
+  </div>
+  <div id="t" class="toast"></div>
+</div>
+
+<!-- جستجو -->
+<div class="card">
+  <div class="grid">
+    <input id="q" placeholder="...جستجو: نام یا ADM">
+    <select id="st">
+      <option value="">همه وضعیت‌ها</option>
+      <option>pending</option><option>drawn</option><option>sent_to_lab</option>
+      <option>registered</option><option>processing</option><option>completed</option><option>returned</option>
+    </select>
+  </div>
+  <div class="btnrow"><button id="apply">جستجو</button></div>
+</div>
+
+<div id="list"></div>
+
+</div>
+<script>
+/* ---------- helpers ---------- */
+function toast(m,ok=true){const t=document.getElementById('t');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1800);}
+async function apiFetch(paths,opts={}){for(const p of paths){try{const r=await fetch(p,opts);if(r.status===404)continue;return r;}catch(_){}}throw new Error('API not reachable');}
+async function apiJSON(paths,opts={}){const r=await apiFetch(paths,opts);const j=await r.json().catch(()=>({}));if(!r.ok) throw new Error(j.error||('HTTP '+r.status));return j;}
+const EP={
+  list:['/api/v1/central/admissions','/api/v1/admissions'],
+  thread:['/api/v1/central/thread','/api/v1/thread'],
+  msg_add:['/api/v1/central/msg_add','/api/v1/msg/add'],
+  attach:['/api/v1/central/attach_upload','/api/v1/attach/upload'],
+  uploadCard:['/api/v1/central/upload_card'],
+  lock:['/api/v1/central/lock'], unlock:['/api/v1/central/unlock'],
+  addAdm:['/api/v1/central/admissions/create','/api/v1/admissions']
+};
+function isLocked(a){return Number(a.locked||0)===1 || String(a.status||'')==='completed';}
+function lockBadge(a){if(isLocked(a)) return '<span class="badge lock">🔒 قفل</span>'; return '<span class="badge ok">🟢 باز</span>';}
+function TL(items){
+  if(!Array.isArray(items)||!items.length) return '<div class="thread">—</div>';
+  const rows = items.map((it,i)=>{
+    const idx='<span class="badge">'+(i+1)+'</span> ';
+    if(it.type==='file'){
+      return idx+'📎 '+(it.role||'')+' • '+(it.created_at||'')+' — '+
+             '<a class="link" target="_blank" href="/'+(it.file_path||'')+'">'+(it.kind||'file')+'</a>';
+    }else{
+      return idx+'🗨️ '+(it.role||'')+' • '+(it.created_at||'')+' — '+(it.text||'');
+    }
+  });
+  return '<div class="thread">'+rows.join('<br>')+'</div>';
+}
+async function loadTL(id,box){
+  try{
+    const j=await apiJSON(EP.thread.map(p=>p+'?'+new URLSearchParams({admission_id:id})),{cache:'no-store'});
+    box.innerHTML = TL(j.items||[]);
+  }catch(_){ box.innerHTML='<div class="thread">⚠️ خطا در تایم‌لاین</div>'; }
+}
+
+/* ---------- CRUD ---------- */
+async function fetchList(){
+  const q=document.getElementById('q').value.trim();
+  const st=document.getElementById('st').value;
+  const qs=new URLSearchParams({}); if(q)qs.set('q',q); if(st)qs.set('status',st);
+  try{
+    const r=await apiFetch(EP.list.map(p=>qs.toString()? (p+'?'+qs.toString()):p),{cache:'no-store'});
+    const j=await r.json().catch(()=>({})); return Array.isArray(j)?j:(j.admissions||[]);
+  }catch(_){ return []; }
+}
+async function sendMsg(admission_id,text){
+  if(!text) return; const fd=new URLSearchParams({admission_id:String(admission_id),role:'clerk',text});
+  await apiFetch(EP.msg_add,{method:'POST',body:fd});
+}
+async function sendFile(admission_id,kind,file){
+  const fd=new FormData(); fd.append('admission_id',String(admission_id)); fd.append('role','clerk'); fd.append('kind',kind); fd.append('file',file);
+  await apiFetch(EP.attach,{method:'POST',body:fd});
+}
+async function uploadCard(admission_id,file){
+  try{
+    const fd=new FormData(); fd.append('admission_id',String(admission_id)); fd.append('file',file);
+    await apiFetch(EP.uploadCard,{method:'POST',body:fd});
+  }catch(_){
+    // fallback: به عنوان attachment هم ذخیره کن
+    const fd2=new FormData(); fd2.append('admission_id',String(admission_id)); fd2.append('role','clerk'); fd2.append('kind','card'); fd2.append('file',file);
+    await apiFetch(EP.attach,{method:'POST',body:fd2});
+  }
+}
+
+/* ---------- render list ---------- */
+async function render(){
+  const data=await fetchList(); const L=document.getElementById('list'); L.innerHTML='';
+  data.forEach(a=>{
+    const id=a.id||a.admission_id||0;
+    const adm=a.admission_code||a.adm_code||('ADM'+String(id).padStart(4,'0'));
+    const locked=isLocked(a);
+    const card=a.file_path||'';
+    const result=a.result_pdf||'';
+    const el=document.createElement('div'); el.className='card'; el.id='adm_'+id;
+    el.innerHTML =
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+      + lockBadge(a)
+      + ' <span class="badge">'+adm+'</span> '
+      + ' <span class="badge">'+(a.status||'')+'</span> '
+      + (card?(' • <a class="link" target="_blank" href="/'+card+'">کارت</a>'):'')
+      + (result?(' • <a class="link" target="_blank" href="/'+result+'">نتیجه</a>'):'')
+      +'</div>'
+      +'<div class="grid" style="margin-top:8px">'
+        +'<div class="cell"><div class="ttl">نام</div>'+((a.first_name||'')+' '+(a.last_name||''))+'</div>'
+        +'<div class="cell"><div class="ttl">کدملی</div><div class="num">'+(a.national_id||'')+'</div></div>'
+        +'<div class="cell"><div class="ttl">تلفن</div><div class="num">'+(a.phone||'')+'</div></div>'
+        +'<div class="cell"><div class="ttl">بیمه پایه</div>'+(a.base_insurance||'')+'</div>'
+        +'<div class="cell"><div class="ttl">تکمیلی</div>'+(a.extra_insurance||'')+'</div>'
+        +'<div class="cell" style="grid-column:1/-1"><div class="ttl">آدرس</div>'+(a.address||'')+'</div>'
+        +'<div class="cell" style="grid-column:1/-1"><div class="ttl">آزمایش‌ها</div>'+(a.tests||'')+'</div>'
+      +'</div>'
+      +'<div class="btnrow '+(locked?'dis':'')+'">'
+        +'<input class="msg2p" placeholder="پیام به خون‌گیر..."><button class="secondary sendP">ارسال</button>'
+        +'<input class="msg2l" placeholder="پیام به آزمایشگاه..."><button class="secondary sendL">ارسال</button>'
+        +'<label class="secondary" style="padding:8px 10px;cursor:pointer">فایل به خون‌گیر<input type="file" class="u2p" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp"></label>'
+        +'<label class="secondary" style="padding:8px 10px;cursor:pointer">فایل به آزمایشگاه<input type="file" class="u2l" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp"></label>'
+        +'<label class="secondary" style="padding:8px 10px;cursor:pointer">آپلود کارت پذیرش<input type="file" class="ucard" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif"></label>'
+        +'<button class="warn lockBtn">قفل دستی</button><button class="secondary unlockBtn">بازگشایی</button>'
+      +'</div>'
+      +'<div class="ttl" style="margin-top:6px">تایم‌لاین</div><div class="boxTl">—</div>';
+    const boxTl=el.querySelector('.boxTl');
+    const msg2p=el.querySelector('.msg2p'), msg2l=el.querySelector('.msg2l');
+    const sendP=el.querySelector('.sendP'), sendL=el.querySelector('.sendL');
+    const u2p=el.querySelector('.u2p'), u2l=el.querySelector('.u2l'), ucard=el.querySelector('.ucard');
+    const lockBtn=el.querySelector('.lockBtn'), unlockBtn=el.querySelector('.unlockBtn');
+
+    // پیام‌ها
+    sendP.onclick=async()=>{await sendMsg(id,msg2p.value.trim()); msg2p.value=''; await loadTL(id,boxTl);};
+    sendL.onclick=async()=>{await sendMsg(id,msg2l.value.trim()); msg2l.value=''; await loadTL(id,boxTl);};
+    msg2p.addEventListener('keydown',async e=>{ if(e.key==='Enter'){await sendP.onclick();}});
+    msg2l.addEventListener('keydown',async e=>{ if(e.key==='Enter'){await sendL.onclick();}});
+
+    // فایل‌ها
+    u2p.onchange=async()=>{ if(u2p.files[0]){ await sendFile(id,'to_phleb',u2p.files[0]); u2p.value=''; await loadTL(id,boxTl);} };
+    u2l.onchange=async()=>{ if(u2l.files[0]){ await sendFile(id,'to_lab',u2l.files[0]); u2l.value=''; await loadTL(id,boxTl);} };
+    ucard.onchange=async()=>{ if(ucard.files[0]){ await uploadCard(id,ucard.files[0]); ucard.value=''; await render(); await loadTL(id,boxTl);} };
+
+    // قفل/بازگشایی (صرفاً تغییر وضعیت؛ نتیجه PDF اصلاً در Clerk نیست)
+    lockBtn.onclick=async()=>{ await apiFetch(EP.lock,{method:'POST',body:new URLSearchParams({admission_id:String(id)})}); await render(); };
+    unlockBtn.onclick=async()=>{ await apiFetch(EP.unlock,{method:'POST',body:new URLSearchParams({admission_id:String(id)})}); await render(); };
+
+    document.getElementById('list').appendChild(el);
+    loadTL(id,boxTl);
+  });
+}
+
+/* ثبت پذیرش */
+document.getElementById('submit').onclick=async()=>{
+  try{
+    const fd=new FormData();
+    fd.append('first_name',fn.value||''); fd.append('last_name',ln.value||''); fd.append('age',age.value||'');
+    fd.append('national_id',nid.value||''); fd.append('phone',phone.value||''); fd.append('address',addr.value||'');
+    fd.append('base_insurance',base.value||''); fd.append('extra_insurance',extra.value||'');
+    fd.append('tests',tests.value||''); if(card.files[0]) fd.append('file',card.files[0]);
+    const r=await apiFetch(EP.addAdm,{method:'POST',body:fd}); const j=await r.json().catch(()=>({}));
+    if((j.status||'')==='success'){ toast('ثبت شد '+(j.adm_code||'')); fn.value=ln.value=age.value=nid.value=phone.value=addr.value=base.value=extra.value=tests.value=''; card.value=''; render(); }
+    else toast('خطا: '+(j.error||r.status),false);
+  }catch(_){ toast('خطای ثبت',false); }
+};
+
+document.getElementById('apply').onclick=render;
+document.getElementById('q').addEventListener('keydown',e=>{ if(e.key==='Enter') render(); });
+render();
+</script></body></html>
+<script>
+/**
+ * clerkTimelineAutoCollapse
+ * - برای پذیرش‌های completed / قفل، تایم‌لاین به صورت پیش‌فرض مخفی می‌شود
+ * - یک دکمه «نمایش تایم‌لاین / مخفی‌کردن تایم‌لاین» اضافه می‌شود
+ */
+(function(){
+  try {
+    function initClerkTimelineSummary(){
+      // کارت‌های پذیرش
+      var cards = document.querySelectorAll('.adm-card, .adm, .admission-card');
+      if (!cards.length) return;
+
+      cards.forEach(function(card){
+        try{
+          var statusBadge = card.querySelector('.status, .adm-status, .status-badge');
+          var lockBadge   = card.querySelector('.lock, .lock-badge, .badge-lock');
+
+          var isCompleted = statusBadge && /completed/i.test(statusBadge.textContent || '');
+          var isLocked    = lockBadge && (/قفل|lock/i.test(lockBadge.textContent || ''));
+
+          // فقط روی پذیرش‌های completed / قفل
+          if(!(isCompleted || isLocked)) return;
+
+          // پیدا کردن تایم‌لاین
+          var timeline = card.querySelector('.timeline, .adm-timeline, .timeline-box');
+          if(!timeline) return;
+
+          // اگر قبلا پچ شده، رد شو
+          if(timeline.dataset.clerkTimelinePatched === '1') return;
+          timeline.dataset.clerkTimelinePatched = '1';
+
+          // دکمه toggle
+          var toggle = document.createElement('button');
+          toggle.type = 'button';
+          toggle.textContent = 'نمایش تایم‌لاین';
+          toggle.className = 'btn btn-sm btn-outline-secondary';
+          toggle.style.marginTop = '0.5rem';
+          toggle.style.marginBottom = '0.5rem';
+          toggle.style.alignSelf = 'flex-start';
+
+          var isOpen = false;
+          function apply(){
+            if(isOpen){
+              timeline.style.display = '';
+              toggle.textContent = 'مخفی‌کردن تایم‌لاین';
+            } else {
+              timeline.style.display = 'none';
+              toggle.textContent = 'نمایش تایم‌لاین';
+            }
+          }
+          // پیش‌فرض بسته
+          apply();
+
+          toggle.addEventListener('click', function(){
+            isOpen = !isOpen;
+            apply();
+          });
+
+          // دکمه را قبل از تایم‌لاین قرار بده
+          if (timeline.parentNode) {
+            timeline.parentNode.insertBefore(toggle, timeline);
+          }
+        }catch(e){}
+      });
+    }
+
+    function clerkTimelineAutoCollapse(){
+      if(document.readyState === 'complete' || document.readyState === 'interactive'){
+        setTimeout(initClerkTimelineSummary, 300);
+      } else {
+        document.addEventListener('DOMContentLoaded', function(){
+          setTimeout(initClerkTimelineSummary, 300);
+        });
+      }
+    }
+
+    // اجرای اولیه
+    clerkTimelineAutoCollapse();
+
+    // اجرای دوباره بعد از جستجو (اگر دکمه سرچ وجود دارد)
+    document.addEventListener('click', function(e){
+      var t = e.target;
+      if (!t) return;
+      if (t.matches('button[type=submit], button.search-btn')) {
+        setTimeout(initClerkTimelineSummary, 800);
+      }
+    });
+  } catch(e){
+    if (window.console && console.warn) {
+      console.warn('clerkTimelineAutoCollapse error', e);
+    }
+  }
+})();
+</script>
+<!-- CLERK_TIMELINE_PATCH_START -->
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+    setTimeout(() => {
+        document.querySelectorAll(".admission-box").forEach(box => {
+
+            let isCompleted = box.innerText.includes("completed");
+            let isLocked = box.innerText.includes("قفل");
+
+            if(isCompleted && isLocked){
+
+                let timeline = box.querySelector(".timeline-box");
+                if(timeline){
+
+                    // مخفی کردن اولیه
+                    timeline.style.display = "none";
+
+                    // دکمه نمایش/مخفی کردن
+                    let btn = document.createElement("button");
+                    btn.innerText = "نمایش تایم‌لاین ⬇️";
+                    btn.style.cssText = `
+                        width: 100%;
+                        padding: 10px;
+                        margin-bottom: 10px;
+                        background: #1e1e1e;
+                        color: #fff;
+                        border: 1px solid #444;
+                        border-radius: 8px;
+                        cursor: pointer;
+                        font-size: 14px;
+                    `;
+
+                    let opened = false;
+                    btn.onclick = () => {
+                        opened = !opened;
+                        timeline.style.display = opened ? "block" : "none";
+                        btn.innerText = opened ? "بستن تایم‌لاین ⬆️" : "نمایش تایم‌لاین ⬇️";
+                    };
+
+                    // اضافه به بالا
+                    box.insertBefore(btn, timeline);
+                }
+            }
+        });
+    }, 400);
+});
+</script>
+<!-- CLERK_TIMELINE_PATCH_END -->
+<!-- CLERK_ULTRA_TL_START -->
+<script>
+(function(){
+
+    function patchOne(th){
+        try{
+            // فقط پذیرش‌هایی که boxTl دارند
+            const tl = th.querySelector(".boxTl");
+            if(!tl) return;
+
+            // فقط پذیرش‌های بسته/قفل‌شده
+            const text = th.innerText || "";
+            const closed = text.includes("completed") ||
+                           text.includes("closed")   ||
+                           text.includes("قفل");
+            if(!closed) return;
+
+            if(tl.dataset.ultraPatch === "1") return;
+            tl.dataset.ultraPatch = "1";
+
+            tl.style.display = "none";
+
+            const btn = document.createElement("button");
+            btn.textContent = "نمایش تایم‌لاین ⬇️";
+            btn.style.cssText = `
+                width:100%;
+                margin:8px 0;
+                padding:10px;
+                background:#1e1e1e;
+                color:#fff;
+                border:1px solid #444;
+                border-radius:8px;
+                cursor:pointer;
+                font-size:14px;
+            `;
+            let open = false;
+
+            function apply(){
+                tl.style.display = open ? "block" : "none";
+                btn.textContent = open
+                    ? "بستن تایم‌لاین ⬆️"
+                    : "نمایش تایم‌لاین ⬇️";
+            }
+            apply();
+
+            btn.onclick = ()=>{ open=!open; apply(); };
+
+            tl.parentNode.insertBefore(btn, tl);
+
+        }catch(e){}
+    }
+
+    function scanAll(){
+        document.querySelectorAll(".thread").forEach(patchOne);
+    }
+
+    // اجرای اولیه
+    document.addEventListener("DOMContentLoaded", ()=>setTimeout(scanAll,500));
+
+    // اجرای مجدد بعد از هر تغییر در لیست
+    const list = document.getElementById("list");
+    if(list && window.MutationObserver){
+        const obs = new MutationObserver(()=>scanAll());
+        obs.observe(list, {childList:true, subtree:true});
+    }
+
+    // اجرای مجدد بعد از دکمه‌های جستجو / اعمال / sync
+    document.addEventListener("click", e=>{
+        if(e.target.matches("button")
+           && /جستجو|اعمال|ثبت|پیام|آپلود|card/i.test(e.target.innerText)){
+            setTimeout(scanAll,600);
+        }
+    });
+
+})();
+</script>
+<!-- CLERK_ULTRA_TL_END -->
+<!-- CLERK_BOXTIMELINE_START -->
+<script>
+(function(){
+
+    function patchBox(box){
+        try{
+            const text = box.innerText || "";
+            const closed = text.includes("completed") ||
+                            text.includes("closed")   ||
+                            text.includes("قفل");
+            if(!closed) return;
+
+            const timeline = box.querySelector(".boxTl");
+            if(!timeline) return;
+
+            if(timeline.dataset.patched === "1") return;
+            timeline.dataset.patched = "1";
+
+            timeline.style.display = "none";
+
+            let btn = document.createElement("button");
+            btn.innerText = "نمایش تایم‌لاین ⬇️";
+            btn.style.cssText = `
+                margin-top:8px;
+                margin-bottom:8px;
+                width:100%;
+                padding:10px;
+                background:#222;
+                color:white;
+                border-radius:8px;
+                border:1px solid #444;
+                cursor:pointer;
+            `;
+
+            let open = false;
+            btn.onclick = ()=>{
+                open = !open;
+                timeline.style.display = open ? "block" : "none";
+                btn.innerText = open ? "بستن تایم‌لاین ⬆️" : "نمایش تایم‌لاین ⬇️";
+            };
+
+            timeline.parentNode.insertBefore(btn, timeline);
+
+        }catch(e){}
+    }
+
+    function scanAll(){
+        document.querySelectorAll(".thread, .adm, .admission-box, .card")
+                .forEach(patchBox);
+    }
+
+    // اجرای اولیه
+    document.addEventListener("DOMContentLoaded", ()=>setTimeout(scanAll,500));
+
+    // اجرای مجدد بعد از هر آپدیت در #list (ثبت پذیرش، اعمال، جستجو)
+    const list = document.getElementById("list");
+    if(list && window.MutationObserver){
+        const obs = new MutationObserver(()=>scanAll());
+        obs.observe(list, {childList:true, subtree:true});
+    }
+
+    // اجرای مجدد بعد از کلیک روی دکمه‌هایی که تغییر ایجاد می‌کنند
+    document.addEventListener("click", e=>{
+        if(e.target.matches("button")
+           && /ثبت|اعمال|جستجو|آپلود|card|send|پیام/i.test(e.target.innerText)){
+            setTimeout(scanAll,400);
+        }
+    });
+
+})();
+</script>
+<!-- CLERK_BOXTIMELINE_END -->

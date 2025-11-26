@@ -1,0 +1,14 @@
+uploads/
+_data.json
+node_modules/
+*.log
+*.tmp
+*.swp
+.env
+*.sqlite
+lab.db*
+*.bak*
+*.tar.gz
+*.zip
+filemanager/
+filemanager.php

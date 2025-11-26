@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>نقشه تعاملی خونگیر</title>
+<link rel="stylesheet" href="/panel/phleb-map-pro.css?v=1">
+<style>
+body { background:#0a1523; font-family:Tahoma; color:#eaf2ff; margin:0; padding:0; }
+.container { max-width:1200px; margin:0 auto; padding:20px; }
+.mapFrame { width:100%; height:420px; border-radius:12px; overflow:hidden; margin-bottom:20px; }
+.mapHeader h1 { margin:0; font-size:20px; color:#eaf2ff; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="mapHeader">
+    <h1>🩸 پنل خونگیر - نقشه تعاملی بیماران</h1>
+  </div>
+  <div id="map" class="mapFrame"></div>
+<div style="position:absolute;width:100%;height:420px;background:url(https://maps.gstatic.com/mapfiles/api-3/images/spotlight-poi2.png) center no-repeat;background-size:80px;opacity:0.4"></div>
+
+  <div class="routeInfo">
+    <div class="routeDetails">
+      <div class="routeDetail">📏 فاصله: <span id="routeDistance">--</span></div>
+      <div class="routeDetail">⏱ زمان: <span id="routeDuration">--</span></div>
+    </div>
+    <div class="travelModes">
+      <div class="travelMode" data-mode="DRIVING" onclick="changeTravelMode('DRIVING')">🚗 رانندگی</div>
+      <div class="travelMode" data-mode="WALKING" onclick="changeTravelMode('WALKING')">🚶♂️ پیاده</div>
+      <div class="travelMode" data-mode="BICYCLING" onclick="changeTravelMode('BICYCLING')">🚴 دوچرخه</div>
+    </div>
+  </div>
+
+  <h2 style="margin-top:25px;color:#9fb0c9">👥 لیست بیماران</h2>
+  <div id="patientList" class="patientList"></div>
+</div>
+
+<script src="/panel/phleb-map-pro.js?v=1"></script>
+<script async
+  src="https://maps.googleapis.com/maps/api/js?key=FAKE_TEST_KEY&callback=initMap">
+</script>
+</body>
+</html>

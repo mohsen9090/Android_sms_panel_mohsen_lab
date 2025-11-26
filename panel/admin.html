@@ -1,0 +1,288 @@
+<!doctype html><html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ادمین مرکزی LAB24</title>
+<link rel="stylesheet" href="/panel/_shared.css">
+<style>
+.badge.mini{font-size:12px;padding:4px 8px}
+.tbl{width:100%;border-collapse:collapse}
+.tbl td,.tbl th{border:1px dashed #2a3a56;padding:8px}
+.hide{display:none}
+.row-actions button{margin-inline:4px}
+</style>
+<style>
+.pw-wrap { position: relative; }
+.pw-eye { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); cursor: pointer; font-size: 20px; z-index: 9999; }
+</style>
+</head>
+<body><div class="wrap">
+  <h1>ادمین مرکزی LAB24</h1>
+
+  <div id="loginBox" class="card">
+    <div class="grid">
+      <input id="ad_u" placeholder="نام کاربری ادمین" value="admin">
+      <input id="ad_p" placeholder="رمز عبور" type="password">
+    </div>
+    <div style="margin-top:8px">
+      <button id="ad_login">ورود</button>
+      <button id="ad_health" class="secondary">بررسی سلامت API</button>
+      <span id="ad_msg" class="badge mini"></span>
+    </div>
+    <div class="small" style="margin-top:6px">پسوردهای ضعیف پذیرفته نمیشوند (حداقل ۸ کاراکتر).</div>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="card">
+      <div class="grid">
+        <a class="link" target="_blank" href="https://clerk.lab.khoongironline.com/panel/clerk-next.html">Clerk</a>
+        <a class="link" target="_blank" href="https://phleb.lab.khoongironline.com/panel/phleb.html">Phleb</a>
+        <a class="link" target="_blank" href="https://lab.lab.khoongironline.com/panel/lab-next.html">Lab</a>
+        <a class="link" target="_blank" href="https://patient.lab.khoongironline.com/">Patient</a>
+      </div>
+      <div style="margin-top:8px">
+        <button id="open_staff" class="secondary">ورود مستقیم به Staff Uploader (SSO ۵دقیقهای)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>آزمایشگاهها</h3>
+      <div class="grid">
+        <input id="lab_name" placeholder="نام آزمایشگاه +">
+        <button id="lab_add">افزودن</button>
+      </div>
+      <div style="margin-top:8px">
+        <table class="tbl" id="labs_tbl"><thead><tr><th>#</th><th>نام</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>کارمندهای پورتال (برای Staff Uploader)</h3>
+      <div class="grid">
+        <select id="st_lab"></select>
+        <input id="st_user" placeholder="نام کاربری">
+        <input id="st_pass" placeholder="رمز (حداقل ۸)" type="password">
+        <button id="st_add">ایجاد/بازنشانی</button>
+      </div>
+      <div style="margin-top:8px">
+        <table class="tbl" id="staff_tbl"><thead><tr><th>#</th><th>یوزر</th><th>لاب</th><th>وضعیت</th><th>ایجاد</th><th>عملیات</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="small" style="margin-top:6px">ورود کارمندها: <a class="link" target="_blank" href="https://admin.lab.khoongironline.com/panel/staff-uploader.html">Staff Uploader</a></div>
+    </div>
+  </div>
+</div>
+<script>
+const API="/api/v1";
+const msg=(t,e=false)=>{const m=document.getElementById('ad_msg');m.textContent=t; m.style.opacity=e?.6:1;}
+const show= id => (document.getElementById(id).classList.remove('hide'));
+const hide= id => (document.getElementById(id).classList.add('hide'));
+const tok=()=>sessionStorage.getItem('admin_token');
+async function af(url,opts={}){ opts.headers=Object.assign({'authorization':'Bearer '+tok()},opts.headers||{}); const r=await fetch(url,opts); if(r.status===401){alert('نشست ادمین نامعتبر شد؛ دوباره وارد شوید.'); location.reload();} return r; }
+
+document.getElementById('ad_health').onclick=async()=>{const j=await (await fetch(API+'/health')).json(); msg('health: '+(j.status||'???'));};
+
+document.getElementById('ad_login').onclick=async()=>{
+  const u=document.getElementById('ad_u').value.trim();
+  const p=document.getElementById('ad_p').value.trim();
+  msg('درحال بررسی…');
+  try{
+    const fd=new FormData(); fd.append('username',u); fd.append('password',p);
+    const r=await fetch(API+'/admin/login',{method:'POST',body:fd,cache:'no-store'});
+    const j=await r.json();
+    if(r.ok && j.admin_token){
+      sessionStorage.setItem('admin_token', j.admin_token);
+      hide('loginBox'); show('app'); loadAll();
+    }else{ msg('ورود نامعتبر',true); }
+  }catch(_){ msg('خطای شبکه',true); }
+};
+
+async function loadLabs(){
+  const t=document.querySelector('#labs_tbl tbody'); t.innerHTML='';
+  const j=await (await af(API+'/admin/labs/list')).json();
+  const sel=document.getElementById('st_lab'); sel.innerHTML='';
+  (j.labs||[]).forEach(l=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML = '<td>'+l.id+'</td><td>'+l.name+'</td><td>'+(l.is_active?'فعال':'غیرفعال')+'</td>'
+                  +'<td class="row-actions"><button data-id="'+l.id+'" data-a="'+(l.is_active?0:1)+'">'+(l.is_active?'غیرفعال':'فعال')+'</button></td>';
+    tr.querySelector('button').onclick=async(ev)=>{
+      const fd=new FormData(); fd.append('lab_id', l.id); fd.append('active', ev.currentTarget.getAttribute('data-a'));
+      await af(API+'/admin/labs/toggle',{method:'POST',body:fd}); loadLabs(); loadStaff();
+    };
+    t.appendChild(tr);
+    const opt=document.createElement('option'); opt.value=l.id; opt.textContent=l.id+' — '+l.name; sel.appendChild(opt);
+  });
+}
+
+async function loadStaff(){
+  const t=document.querySelector('#staff_tbl tbody'); t.innerHTML='';
+  const j=await (await af(API+'/admin/staff/list')).json();
+  (j.staff||[]).forEach(s=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML = '<td>'+s.id+'</td><td>'+s.username+'</td><td>'+(s.lab_name||s.lab_id)+'</td>'
+                  +'<td>'+(s.is_active? 'فعال':'غیرفعال')+'</td><td>'+(s.created_at||'')+'</td>'
+                  +'<td class="row-actions"><button data-id="'+s.id+'" data-a="'+(s.is_active?0:1)+'">'+(s.is_active?'غیرفعال':'فعال')+'</button></td>';
+    tr.querySelector('button').onclick=async(ev)=>{
+      const fd=new FormData(); fd.append('user_id', s.id); fd.append('active', ev.currentTarget.getAttribute('data-a'));
+      await af(API+'/admin/staff/toggle',{method:'POST',body:fd}); loadStaff();
+    };
+    t.appendChild(tr);
+  });
+}
+
+document.getElementById('lab_add').onclick=async()=>{
+  const n=document.getElementById('lab_name').value.trim(); if(!n) return;
+  const fd=new FormData(); fd.append('name', n);
+  await af(API+'/admin/labs/add',{method:'POST',body:fd});
+  document.getElementById('lab_name').value=''; loadLabs();
+};
+
+document.getElementById('st_add').onclick=async()=>{
+  const lab=document.getElementById('st_lab').value;
+  const u=document.getElementById('st_user').value.trim();
+  const p=document.getElementById('st_pass').value.trim();
+  if(!lab || !u || !p || p.length<8){ alert('لاب/یوزر/پسورد معتبر وارد کن (حداقل ۸).'); return; }
+  const fd=new FormData(); fd.append('lab_id',lab); fd.append('username',u); fd.append('password',p);
+  const r=await af(API+'/admin/staff/add',{method:'POST',body:fd}); if(r.ok){ document.getElementById('st_user').value=''; document.getElementById('st_pass').value=''; loadStaff(); }
+};
+
+document.getElementById('open_staff').onclick=async()=>{
+  const r=await af(API+'/admin/sso',{method:'POST'}); const j=await r.json();
+  if(j.sso){
+    const u='https://admin.lab.khoongironline.com/panel/staff-uploader.html?sso='+encodeURIComponent(j.sso)+'&v='+(Date.now());
+    window.open(u,'_blank');
+  }
+};
+
+function loadAll(){ loadLabs(); loadStaff(); }
+</script>
+<script>
+document.addEventListener(DOMContentLoaded, function(){
+  var pwd = document.querySelector(input[type=password]);
+  if(!pwd) return;
+  var wrap = pwd.parentElement;
+  wrap.classList.add(pw-wrap);
+  var eye = document.createElement(span);
+  eye.className = pw-eye;
+  eye.innerHTML = 👁;
+  wrap.appendChild(eye);
+  eye.addEventListener(click, function(){
+      if (pwd.type === password) { pwd.type=text; eye.innerHTML=🙈; }
+      else { pwd.type=password; eye.innerHTML=👁; }
+  });
+});
+</script>
+  <!-- pw-eye patch -->
+  <style>
+    .pw-wrap{position:relative;}
+    .pw-eye{position:absolute;top:50%;right:14px;transform:translateY(-50%);cursor:pointer;font-size:20px;}
+  </style>
+  <script>
+    document.addEventListener("DOMContentLoaded", function(){
+      var pwd = document.querySelector("input[type=password]");
+      if(!pwd) return;
+      var wrap = pwd.parentElement;
+      wrap.classList.add("pw-wrap");
+      var eye = document.createElement("span");
+      eye.textContent = "👁";
+      eye.className = "pw-eye";
+      wrap.appendChild(eye);
+      eye.addEventListener("click", function(){
+        if(pwd.type === "password"){
+          pwd.type = "text";
+          eye.textContent = "🙈";
+        } else {
+          pwd.type = "password";
+          eye.textContent = "👁";
+        }
+      });
+    });
+  </script>
+  <!-- /pw-eye patch -->
+  <!-- password-eye patch -->
+  <style>
+    .pw-wrap{position:relative;}
+    .pw-eye{position:absolute;top:50%;right:14px;transform:translateY(-50%);cursor:pointer;font-size:20px;}
+  </style>
+  <script>
+    document.addEventListener("DOMContentLoaded", function(){
+      var pwd = document.querySelector("input[type=password]");
+      if(!pwd) return;
+      var wrap = pwd.parentElement;
+      wrap.classList.add("pw-wrap");
+      var eye = document.createElement("span");
+      eye.textContent = "👁";
+      eye.className = "pw-eye";
+      wrap.appendChild(eye);
+      eye.addEventListener("click", function(){
+        if(pwd.type === "password"){
+          pwd.type = "text";
+          eye.textContent = "🙈";
+        } else {
+          pwd.type = "password";
+          eye.textContent = "👁";
+        }
+      });
+    });
+  </script>
+  <!-- /password-eye patch -->
+</body></html>
+
+<!-- STAFF_PW_EYE_PATCH -->
+<style>
+  .staff-pw-wrap{position:relative;}
+  .staff-pw-eye{position:absolute;top:50%;right:14px;transform:translateY(-50%);font-size:18px;cursor:pointer;user-select:none;}
+</style>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  var inputs = Array.from(document.querySelectorAll("input"));
+  var pw = inputs.find(function(el){
+    var ph = el.getAttribute("placeholder") || "";
+    return ph.indexOf("رمز") !== -1 || ph.indexOf("حداقل ۸") !== -1;
+  });
+  if(!pw) return;
+  var wrapper = pw.parentElement;
+  if(!wrapper) return;
+  wrapper.classList.add("staff-pw-wrap");
+  var eye = document.createElement("span");
+  eye.className = "staff-pw-eye";
+  eye.textContent = "👁";
+  wrapper.appendChild(eye);
+  eye.addEventListener("click", function(){
+    if(pw.type === "password"){ pw.type = "text"; eye.textContent = "🙈"; }
+    else { pw.type = "password"; eye.textContent = "👁"; }
+  });
+});
+</script>
+<!-- /STAFF_PW_EYE_PATCH -->
+
+<!-- Password Eye Patch -->
+<style>
+  .pw-wrap{position:relative;}
+  .pw-eye{position:absolute;top:50%;right:14px;transform:translateY(-50%);font-size:20px;cursor:pointer;z-index:10;}
+</style>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  var pwd = document.querySelector("input[type=password]");
+  if (!pwd) return;
+  var wrap = pwd.parentElement;
+  wrap.classList.add("pw-wrap");
+  var eye = document.createElement("span");
+  eye.className = "pw-eye";
+  eye.textContent = "👁";
+  wrap.appendChild(eye);
+  eye.addEventListener("click", function(){
+    if (pwd.type === "password"){ pwd.type="text"; eye.textContent="🙈"; }
+    else { pwd.type="password"; eye.textContent="👁"; }
+  });
+});
+</script>
+<!-- /Password Eye Patch -->
+
+<script>
+function toggleStaffPass() {
+    const p = document.getElementById("staff_pass");
+    p.type = (p.type === "password") ? "text" : "password";
+}
+
+document.getElementById("staff_eye").addEventListener("click", toggleStaffPass);
+</script>
+

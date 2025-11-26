@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>نتیجه پذیرش بیمار</title>
+<style>
+  :root { --bg:#0f172a; --card:#0b1220; --card2:#111827; --muted:#94a3b8; --txt:#e5e7eb; --accent:#22c55e; --warn:#f59e0b; --danger:#ef4444; }
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:IRANSans,system-ui,-apple-system,Segoe UI,Roboto;}
+  .wrap{max-width:920px;margin:5vh auto;padding:20px}
+  .card{background:var(--card);border-radius:16px;padding:18px 20px;box-shadow:0 10px 30px rgba(0,0,0,.35);margin-bottom:14px}
+  .head{display:flex;gap:12px;align-items:center;justify-content:space-between}
+  .badge{padding:6px 10px;border-radius:999px;font-size:12px}
+  .ok{background:#064e3b;color:#bbf7d0;border:1px solid #22c55e}
+  .warn{background:#3b2f06;color:#fde68a;border:1px solid #f59e0b}
+  .err{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px}
+  .kv{background:var(--card2);border-radius:12px;padding:12px;border:1px solid #1f2937}
+  .kv b{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  .kv div{font-size:15px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .btn{padding:10px 14px;border-radius:10px;border:1px solid #1f2937;background:#0b1220;color:var(--txt);text-decoration:none}
+  .btn:hover{filter:brightness(1.1)}
+  .danger{border-color:#ef4444}
+  .muted{color:var(--muted)}
+  .preview{margin-top:16px}
+  .preview img{max-width:100%;border-radius:12px;border:1px solid #1f2937}
+  .back{margin:10px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="head">
+      <h2 id="title" style="margin:0;font-size:20px">نتیجه پذیرش</h2>
+      <span id="status" class="badge warn">در حال بارگذاری…</span>
+    </div>
+    <div id="info" class="grid" style="display:none"></div>
+    <div id="actions" class="actions" style="display:none"></div>
+    <div id="preview" class="preview"></div>
+    <div class="back"><a class="btn" href="/panel/patient.html">بازگشت</a></div>
+  </div>
+  <div id="errBox" class="card err" style="display:none">اطلاعات یافت نشد یا تطبیق ندارد.</div>
+</div>
+
+<script>
+  // ارقام فارسی/عربی -> انگلیسی
+  function normalizeDigits(s=''){
+    const fa = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+    const ar = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+    return String(s).split('').map(ch=>{
+      const i1 = fa.indexOf(ch); if(i1>-1) return String(i1);
+      const i2 = ar.indexOf(ch); if(i2>-1) return String(i2);
+      return ch;
+    }).join('');
+  }
+  // تبدیل انگلیسی به فارسی برای نمایش
+  function faDigits(s=''){ return String(s).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]); }
+
+  // گِرِگورین -> جلالی (خلاصه)
+  function toJalaliStr(g){
+    // g = 'YYYY-MM-DD hh:mm:ss'
+    const [d,t] = g.split(' ');
+    const [gy,gm,gd] = d.split('-').map(Number);
+    // الگوریتم تبدیل (سادهشده)
+    function div(a,b){return ~~(a/b)}
+    var gy2=gy-1600, gm2=gm-1, gd2=gd-1;
+    var g_day_no = 365*gy2+div(gy2+3,4)-div(gy2+99,100)+div(gy2+399,400);
+    var g_month_days=[31,28,31,30,31,30,31,31,30,31,30,31];
+    if((gm>2)&&((gy%4==0 && gy%100!=0) || (gy%400==0))) g_day_no++;
+    for(var i=0;i<gm2;i++) g_day_no += g_month_days[i];
+    g_day_no += gd2;
+    var j_day_no = g_day_no-79;
+    var j_np = div(j_day_no,12053); j_day_no %= 12053;
+    var jy = 979 + 33*j_np + 4*div(j_day_no,1461); j_day_no %= 1461;
+    if (j_day_no >= 366){ jy += div(j_day_no-1,365); j_day_no=(j_day_no-1)%365; }
+    var jm, jd;
+    var j_month_days=[31,31,31,31,31,31,30,30,30,30,30,29];
+    for(i=0;i<11 && j_day_no>=j_month_days[i];i++) j_day_no -= j_month_days[i];
+    jm=i+1; jd=j_day_no+1;
+    const pad=n=>String(n).padStart(2,'0');
+    return `${jy}/${pad(jm)}/${pad(jd)}${t? ' '+t.slice(0,5):''}`;
+  }
+
+  async function run(){
+    const q = new URLSearchParams(location.search);
+    const adm = normalizeDigits((q.get('adm')||'').toUpperCase());
+    const nid = normalizeDigits(q.get('nid')||'');
+
+    const errBox = document.getElementById('errBox');
+    const info = document.getElementById('info');
+    const status = document.getElementById('status');
+    const actions = document.getElementById('actions');
+    const preview = document.getElementById('preview');
+
+    if(!/^ADM\d{4,}$/i.test(adm) || !/^\d{10}$/.test(nid)){
+      errBox.style.display='block';
+      status.className='badge err'; status.textContent='نامعتبر';
+      return;
+    }
+
+    try{
+      const r = await fetch(`/api/v1/admissions?q=${encodeURIComponent(adm)}`, {credentials:'same-origin'});
+      if(!r.ok){ throw new Error('fetch failed'); }
+      const data = await r.json();
+      let list = data && (data.admissions ?? data.items ?? data.results ?? data.rows ?? (Array.isArray(data)?data:[]));
+      if(!Array.isArray(list)) list = [];
+
+      const row = list.find(it=>{
+        const code = (it.admission_code || it.adm_code || it.code || it.admission || '').toString().toUpperCase();
+        const nn   = (it.national_id    || it.nid || '').toString();
+        return code===adm && nn.replace(/\D/g,'')===nid;
+      });
+
+      if(!row){
+        errBox.style.display='block';
+        status.className='badge err'; status.textContent='یافت نشد';
+        return;
+      }
+
+      // پرکردن کارت
+      status.className='badge ok';
+      status.textContent = (row.status==='completed') ? 'تکمیل شده' :
+                           (row.status==='pending')   ? 'در انتظار' : (row.status||'وضعیت نامشخص');
+
+      const createdFa = row.created_at ? faDigits(toJalaliStr(row.created_at)) : '-';
+      const testsFa = (row.tests||'').replace(/,/g,'، ');
+      const fullName = `${row.first_name||''} ${row.last_name||''}`.trim();
+
+      info.style.display='grid';
+      info.innerHTML = `
+        <div class="kv"><b>نام بیمار</b><div>${fullName||'—'}</div></div>
+        <div class="kv"><b>کد ملی</b><div>${faDigits(row.national_id||'—')}</div></div>
+        <div class="kv"><b>کد پذیرش</b><div>${row.admission_code||row.adm_code||'—'}</div></div>
+        <div class="kv"><b>تاریخ ثبت</b><div>${createdFa}</div></div>
+        <div class="kv"><b>آزمایشها</b><div>${testsFa||'—'}</div></div>
+        <div class="kv"><b>کد نمونه</b><div>${row.sample_code||'—'}</div></div>
+        <div class="kv"><b>یادداشت نمونهگیر</b><div>${row.phleb_note||'—'}</div></div>
+        <div class="kv"><b>یادداشت نتیجه</b><div>${row.result_note||'—'}</div></div>
+      `;
+
+      // فایل نتیجه
+      actions.style.display='flex';
+      const file = row.result_pdf ? (row.result_pdf.startsWith('/')? row.result_pdf : '/'+row.result_pdf) : null;
+      actions.innerHTML = `
+        <a class="btn" href="/panel/patient.html">جستجوی جدید</a>
+        ${file ? `<a class="btn" href="${file}" download>دانلود نتیجه</a>` : `<span class="btn muted">نتیجه ثبت نشده</span>`}
+      `;
+
+      // پیشنمایش اگر تصویر بود
+      preview.innerHTML = '';
+      if(file && /\.(png|jpg|jpeg|webp)$/i.test(file)){
+        const img = document.createElement('img');
+        img.src = file;
+        img.alt = 'نتیجه آزمایش';
+        preview.appendChild(img);
+      } else if(file && /\.pdf$/i.test(file)) {
+        const iframe = document.createElement('iframe');
+        iframe.src = file;
+        iframe.style.width='100%';
+        iframe.style.height='720px';
+        iframe.style.border='1px solid #1f2937';
+        iframe.style.borderRadius='12px';
+        preview.appendChild(iframe);
+      }
+
+      document.getElementById('title').textContent = `نتیجه پذیرش ${row.admission_code||row.adm_code||''}`;
+
+    }catch(e){
+      errBox.style.display='block';
+      status.className='badge err'; status.textContent='خطای سرور';
+    }
+  }
+  run();
+</script>
+</body>
+</html>

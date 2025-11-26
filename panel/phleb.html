@@ -1,0 +1,200 @@
+<script>if(!localStorage.getItem("phleb_logged_in")){location.href="/panel/phleb-login.html";}</script>
+<!doctype html><html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phleb Ultra Sync v3.1 🩸</title>
+<link rel="stylesheet" href="/panel/_shared.css">
+<style>
+.badge.mini{font-size:12px;padding:4px 8px}
+.toast.okmsg{background:#143b24}.toast.errmsg{background:#4a1c1c}
+.spinner{width:14px;height:14px;border:2px solid #8fb6ff;border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#notify{position:fixed;bottom:15px;left:15px;background:#111;padding:10px 15px;border-radius:10px;display:none;color:#fff}
+.btnlink{border:1px solid #2e4053;padding:6px 10px;border-radius:8px;text-decoration:none;color:#dceaff;background:#1b283a}
+.btnlink:hover{background:#2e4360}
+.locked{opacity:0.6;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🩸 Phleb Ultra Sync v3.1</h1>
+  <div class="card">
+    <div class="grid">
+      <input id="q" placeholder="جستجو: نام یا ADM">
+      <button id="apply">اعمال</button>
+      <button id="reload" class="secondary">بازخوانی</button>
+      <button id="syncBtn" class="secondary">پاکسازی کش</button>
+      <span id="syncStat" class="badge mini">sync: --</span>
+      <span id="busy" class="spinner" style="display:none"></span>
+    </div>
+  </div>
+  <div id="list"></div>
+</div>
+<div id="notify">🔔 عملیات با موفقیت انجام شد</div>
+<audio id="ding" src="https://cdn.pixabay.com/audio/2022/03/15/audio_7bcb952b91.mp3" preload="auto"></audio>
+
+<script>
+const API='/api/v1';
+const LSK='phleb_cache_v3';
+const syncStat=document.getElementById('syncStat');
+const busy=document.getElementById('busy');
+const listBox=document.getElementById('list');
+const notify=document.getElementById('notify');
+const ding=document.getElementById('ding');
+function toast(m,ok=true){const t=document.createElement('div');t.className='toast '+(ok?'okmsg':'errmsg');t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),1800);}
+function note(msg){notify.textContent='🔔 '+msg;notify.style.display='block';ding.play().catch(()=>{});setTimeout(()=>notify.style.display='none',2500);}
+function setBusy(v){busy.style.display=v?'inline-block':'none';}
+
+async function fetchAdmissions(params){
+  const q=new URLSearchParams(params||{});q.append('_',Date.now());
+  try{const r=await fetch(API+'/admissions?'+q,{cache:'no-store'});const j=await r.json().catch(()=>({}));return j.admissions||[];}catch(e){return [];}
+}
+
+function TL(items){
+  if(!items.length)return '<div class="thread">—</div>';
+  return '<div class="thread">'+items.map((it,i)=>`<span class="badge mini">#${i+1}</span> ${(it.type==='file'?'📎':'💬')} ${it.role||''} • ${it.created_at||''} — ${it.text||('<a target="_blank" href="/'+it.file_path+'">'+it.kind+'</a>')}</span>`).join('<br>')+'</div>';
+}
+async function loadTL(id,box){try{const r=await fetch(API+'/thread?admission_id='+id);const j=await r.json();box.innerHTML=TL(j.items||[]);}catch(e){box.innerHTML='⚠️ خطا';}}
+
+async function sendMsg(id,text){
+  const fd=new FormData();fd.append('admission_id',id);fd.append('role','phleb');fd.append('text',text);
+  await fetch(API+'/msg/add',{method:'POST',body:fd});
+  note('پیام ارسال شد ✅');
+}
+async function sendFile(id,kind,file){
+  const fd=new FormData();fd.append('admission_id',id);fd.append('role','phleb');fd.append('kind',kind);fd.append('file',file);
+  await fetch(API+'/attach/upload',{method:'POST',body:fd});
+  note('فایل '+(kind==='to_lab'?'به آزمایشگاه':'به منشی')+' ارسال شد ✅');
+}
+async function sendLoc(id,box,btn){
+  if(!navigator.geolocation)return toast('GPS در دسترس نیست',false);
+  const old=btn.textContent;btn.textContent='📡 درحال ارسال...';btn.disabled=true;
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    const lat=pos.coords.latitude.toFixed(6),lon=pos.coords.longitude.toFixed(6);
+    const fd=new FormData();fd.append('admission_id',id);fd.append('role','phleb');fd.append('text',`📍 موقعیت جغرافیایی: ${lat},${lon}`);
+    await fetch(API+'/msg/add',{method:'POST',body:fd});
+    note('لوکیشن ارسال شد ✅');
+    loadTL(id,box);btn.textContent=old;btn.disabled=false;
+  },()=>{toast('اجازه موقعیت رد شد',false);btn.textContent=old;btn.disabled=false;});
+}
+
+function gmapsDir(from,to){const o=from?`${from.lat},${from.lng}`:'My+Location';const d=(to&&to.lat&&to.lng)?`${to.lat},${to.lng}`:encodeURIComponent(to.address||'');return `https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${d}`;}
+
+async function render(){
+  const q=document.getElementById('q').value.trim();const list=await fetchAdmissions({q:q});
+  const box=document.getElementById('list');box.innerHTML='';
+  list.forEach(a=>{
+    const el=document.createElement('div');el.className='card';
+    const isLocked = ['result_ready','lab_completed','completed'].includes(a.status);
+    el.innerHTML=`<div><span class="badge">${a.admission_code}</span> — ${a.status||''} ${isLocked?'🔒':''}</div>
+    <div>${a.first_name||''} ${a.last_name||''} • ${a.phone||''}</div>
+    <div class="btnrow"${isLocked?' style="display:none"':''}>
+      <input class="msg" placeholder="پیام..."> <button class="secondary send">ارسال</button>
+      <label class="secondary">📎 به منشی<input type="file" class="f2c" style="display:none"></label>
+      <label class="secondary">📎 به آزمایشگاه<input type="file" class="f2l" style="display:none"></label>
+      <button class="secondary loc">📍 ارسال لوکیشن</button>
+      <a target="_blank" class="btnlink map">🚗 مسیر در گوگل</a>
+    </div>
+    <div class="ttl">تایم‌لاین</div><div class="boxTl">—</div>`;
+    const msg=el.querySelector('.msg'),send=el.querySelector('.send');
+    const f2c=el.querySelector('.f2c'),f2l=el.querySelector('.f2l');
+    const loc=el.querySelector('.loc'),map=el.querySelector('.map');
+    const boxTl=el.querySelector('.boxTl');
+    const pTo={address:a.address||''};if(a.lat&&a.lng){pTo.lat=a.lat;pTo.lng=a.lng;}
+    if(map) map.href=gmapsDir(null,pTo);
+    if(!isLocked){
+      send.onclick=async()=>{if(!msg.value)return;await sendMsg(a.id,msg.value);msg.value='';loadTL(a.id,boxTl);};
+      f2c.onchange=async()=>{await sendFile(a.id,'to_clerk',f2c.files[0]);f2c.value='';loadTL(a.id,boxTl);};
+      f2l.onchange=async()=>{await sendFile(a.id,'to_lab',f2l.files[0]);f2l.value='';loadTL(a.id,boxTl);};
+      loc.onclick=()=>sendLoc(a.id,boxTl,loc);
+    }
+    box.appendChild(el);loadTL(a.id,boxTl);
+  });
+}
+
+document.getElementById('apply').onclick=render;
+document.getElementById('reload').onclick=render;
+document.getElementById('syncBtn').onclick=()=>{localStorage.removeItem(LSK);render();};
+render();
+</script>
+</body></html>
+<!-- GLOBAL_TIMELINE_v7_START -->
+<script>
+(function(){
+
+  function patchAll(){
+    document.querySelectorAll(".boxTl").forEach(tl => {
+
+      if(tl.dataset.patched === "1") return;
+      tl.dataset.patched = "1";
+
+      // مخفی اولیه
+      tl.style.display = "none";
+
+      // ساخت دکمه
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "نمایش تایم‌لاین ⬇️";
+      btn.style.cssText = `
+        width:100%;
+        padding:10px;
+        margin:8px 0;
+        background:#222;
+        color:#fff;
+        border:1px solid #444;
+        border-radius:8px;
+        cursor:pointer;
+        font-size:14px;
+      `;
+
+      let open = false;
+
+      function apply(){
+        if(open){
+          tl.style.display = "block";
+          btn.textContent = "بستن تایم‌لاین ⬆️";
+        } else {
+          tl.style.display = "none";
+          btn.textContent = "نمایش تایم‌لاین ⬇️";
+        }
+      }
+      apply();
+
+      btn.addEventListener("click",function(){
+        open = !open;
+        apply();
+      });
+
+      // اضافه کردن دکمه قبل از boxTl
+      tl.parentNode.insertBefore(btn, tl);
+    });
+  }
+
+  // اجرا اولیه
+  if(document.readyState==="complete" || document.readyState==="interactive"){
+    setTimeout(patchAll,400);
+  }else{
+    document.addEventListener("DOMContentLoaded",()=>setTimeout(patchAll,400));
+  }
+
+  // برای Reload یا اعمال/جستجو
+  document.addEventListener("click", e=>{
+    if(e.target.matches("button") &&
+       /اعمال|بازخوانی|جستجو/i.test(e.target.innerText)){
+      setTimeout(patchAll,800);
+    }
+  });
+
+  // MutationObserver
+  if(window.MutationObserver){
+    const list = document.getElementById("list");
+    if(list){
+      const obs = new MutationObserver(()=>patchAll());
+      obs.observe(list,{childList:true,subtree:true});
+    }
+  }
+
+})();
+</script>
+<!-- GLOBAL_TIMELINE_v7_END -->

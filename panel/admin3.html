@@ -1,0 +1,20 @@
+<!doctype html><html lang="fa" dir="rtl"><head>
+  <meta charset="utf-8"><meta charset="utf-8">
+<title>مدیر (Admin3)</title>
+<link rel="stylesheet" href="/panel/_fancy_v2.css?v=1760336504"></head>
+<body>
+<h1>⚙️ مدیریت مرکزی (Admin3)</h1>
+<div class="card fadein">
+  <p>📊 آمار سریع</p>
+  <ul>
+    <li>کل پذیرش امروز: ۱۲</li>
+    <li>نمونههای در حال بررسی: ۵</li>
+    <li>نمونههای تکمیل شده: ۷</li>
+  </ul>
+  <button onclick="toast('داشبورد بروزرسانی شد')">🔁 بروزرسانی</button>
+  <div id="toast" class="toast"></div>
+</div>
+<script>
+function toast(m,ok=true){const t=document.getElementById('toast');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1500);}
+</script>
+</body></html>

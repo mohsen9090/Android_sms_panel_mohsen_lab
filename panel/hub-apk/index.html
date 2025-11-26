@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📱 Khoongir Lab Android Hub</title>
+<style>
+body {
+  background: #0d1117;
+  color: #fff;
+  font-family: 'Vazirmatn', sans-serif;
+  text-align: center;
+  padding: 50px 15px;
+}
+h1 {
+  color: #58a6ff;
+  font-size: 22px;
+}
+.btn {
+  background: #238636;
+  color: white;
+  border: none;
+  padding: 15px 30px;
+  font-size: 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: 0.3s;
+  margin: 15px auto;
+  display: block;
+  width: 80%;
+  max-width: 300px;
+}
+.btn:hover {
+  background: #2ea043;
+  transform: scale(1.05);
+}
+#status {
+  margin-top: 25px;
+  font-size: 15px;
+  color: #ccc;
+}
+#error {
+  color: #ff5555;
+  margin-top: 15px;
+}
+.footer {
+  margin-top: 50px;
+  color: #777;
+  font-size: 14px;
+}
+</style>
+</head>
+<body>
+<h1>📱 Khoongir Lab — Android Hub</h1>
+
+<button class="btn" id="btnTest">🔄 تست ارتباط با سرور</button>
+<button class="btn" id="btnDownload" disabled>⬇️ دانلود اپ اندروید</button>
+<button class="btn" id="btnPanel" disabled>🧭 ورود به پنل ادمین</button>
+
+<div id="status">در حال انتظار برای تست اتصال...</div>
+<div id="error"></div>
+
+<div class="footer">
+© Khoongir Lab — Android Deployment Portal
+</div>
+
+<script>
+async function checkHealth() {
+  const status = document.getElementById('status');
+  const error = document.getElementById('error');
+  const btnDownload = document.getElementById('btnDownload');
+  const btnPanel = document.getElementById('btnPanel');
+
+  status.textContent = "⏳ در حال بررسی ارتباط با سرور...";
+  error.textContent = "";
+
+  try {
+    const res = await fetch("/api/v1/health", {cache: "no-store"});
+    if (res.ok) {
+      status.textContent = "✅ ارتباط با سرور برقرار است";
+      btnDownload.disabled = false;
+      btnPanel.disabled = false;
+    } else {
+      status.textContent = "⚠️ سرور پاسخ نداد (" + res.status + ")";
+      error.textContent = "⛔ لطفاً چند لحظه دیگر تلاش کنید.";
+    }
+  } catch (e) {
+    status.textContent = "❌ ارتباط برقرار نشد";
+    error.textContent = "⚠️ اینترنت یا سرور در دسترس نیست.";
+  }
+}
+
+document.getElementById('btnTest').addEventListener('click', checkHealth);
+document.getElementById('btnDownload').addEventListener('click', () => {
+  window.location.href = "/panel/hub-apk/app-release.apk";
+});
+document.getElementById('btnPanel').addEventListener('click', () => {
+  window.location.href = "https://admin.lab.khoongironline.com/panel/admin.html";
+});
+
+// Auto-check on page load
+checkHealth();
+</script>
+</body>
+</html>

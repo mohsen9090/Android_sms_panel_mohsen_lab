@@ -1,0 +1,19 @@
+[Unit]
+Description=Lab FastAPI (uvicorn)
+After=network.target
+
+[Service]
+Environment=APP_COOKIE_SECURE=1
+Environment=APP_COOKIE_DOMAIN=.khoongironline.com
+Environment=PATIENT_TOKEN_SECRET=a5bcd1c37f3d960bff5efb30ccceecf8f838007fc6b525aa16a66b1ed42036b6
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/lab.claude24/api
+EnvironmentFile=/etc/lab.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/env uvicorn app:app --host ${APP_HOST} --port ${APP_PORT}
+Restart=on-failure
+TimeoutStartSec=15
+
+[Install]
+WantedBy=multi-user.target

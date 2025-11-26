@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:orientation="vertical"
+  android:padding="16dp"
+  android:background="#ECEFF1">
+
+  <Button
+    android:id="@+id/btnPatient"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:text="@string/btn_patient"
+    android:textColor="#FFFFFF"
+    android:textSize="18sp"
+    android:background="#3B82F6"
+    android:layout_marginBottom="12dp"/>
+
+  <Button
+    android:id="@+id/btnClerk"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:text="@string/btn_clerk"
+    android:textColor="#FFFFFF"
+    android:textSize="18sp"
+    android:background="#3B82F6"
+    android:layout_marginBottom="12dp"/>
+
+  <Button
+    android:id="@+id/btnPhleb"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:text="@string/btn_phleb"
+    android:textColor="#FFFFFF"
+    android:textSize="18sp"
+    android:background="#3B82F6"
+    android:layout_marginBottom="12dp"/>
+
+  <Button
+    android:id="@+id/btnLab"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:text="@string/btn_lab"
+    android:textColor="#FFFFFF"
+    android:textSize="18sp"
+    android:background="#3B82F6"
+    android:layout_marginBottom="12dp"/>
+
+  <Button
+    android:id="@+id/btnAdmin"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:text="@string/btn_admin"
+    android:textColor="#FFFFFF"
+    android:textSize="18sp"
+    android:background="#3B82F6"/>
+</LinearLayout>

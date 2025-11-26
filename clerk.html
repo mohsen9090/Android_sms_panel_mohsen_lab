@@ -1,0 +1,198 @@
+<!-- SCRUB-CROSS-PANELS-START -->
+<style id="scrub-cross-css">
+a[href*="/panel/phleb.html"], a[href*="/panel/lab.html"]{display:none!important}
+</style>
+<!-- SCRUB-CROSS-PANELS-END --><!DOCTYPE html><html><body><h1>💼 پنل منشی</h1><script src="/_inject_tests.js?v=1760096271"></script>
+<script src="/_clerk_ux.js?v=1760025370"></script>
+  <script src="/_clerk_quick_search.js?v=1760025732"></script>
+<script id="hotfix-clerk">
+(function(){
+  function $(q,r){return (r||document).querySelector(q)}; function $$(q,r){return Array.from((r||document).querySelectorAll(q))};
+  const fa="۰۱۲۳۴۵۶۷۸۹", en="0123456789"; const norm=s=>(s||"").toString().toLowerCase().replace(/[۰-۹]/g,d=>en[fa.indexOf(d)]);
+  /* نوار جستجو */
+  const form = $("form") || document.body; if(form && !$("#quickbar")){
+    const bar = document.createElement("div"); bar.id="quickbar"; bar.style="display:flex;gap:8px;align-items:center;margin:8px 0 12px";
+    bar.innerHTML = '<input id="qfind" placeholder="جستجو: نام، کدملی یا کد پذیرش…" style="height:40px;border-radius:10px;padding:0 10px;min-width:230px"><button id="qgo" type="button" class="btn">جستجو</button><button id="qclr" type="button" class="btn">پاکسازی</button>';
+    form.prepend(bar);
+    const run=()=>{ const q=norm($("#qfind").value.trim()); const tbody=$("tbody")||document; const rows=$$("tr",tbody).filter(tr=>tr.children.length>2); rows.forEach(tr=>{tr.style.outline=""; tr.style.display=""}); if(!q) return; let first=null,h=0; rows.forEach(tr=>{ const ok=norm(tr.innerText).includes(q); if(ok){tr.style.outline="2px solid #7c3aed"; if(!first) first=tr; h++} else tr.style.display="none"; }); if(first) first.scrollIntoView({behavior:"smooth",block:"center"}); if(!h) alert("چیزی پیدا نشد"); };
+    const clear=()=>{ const tbody=$("tbody")||document; $$("tr",tbody).forEach(tr=>{tr.style.outline=""; tr.style.display=""}); $("#qfind").value=""; $("#qfind").focus(); };
+    $("#qgo").onclick=run; $("#qclr").onclick=clear; $("#qfind").addEventListener("keydown",e=>{ if(e.key==="Enter"){e.preventDefault();run()} if(e.key==="Escape"){clear()} });
+  }
+  /* ارسال تستها هنگام ثبت */
+  const hookSubmit=()=>{ const f=$("form"); if(!f || f.dataset.testsHooked=="1") return; f.dataset.testsHooked="1"; f.addEventListener("submit",()=>{ const tests=$$("input[name=tests]:checked").map(i=>i.value); let hid=$("#tests-json"); if(!hid){ hid=document.createElement("input"); hid.type="hidden"; hid.name="tests"; hid.id="tests-json"; f.appendChild(hid);} hid.value = tests.join(","); }); };
+  hookSubmit();
+  /* دکمه PDF -> مسیر جدید */
+  const btn=$("#download-pdf-fa"), code=$("#admission-code"); if(btn && code){ btn.addEventListener("click", async (e)=>{ e.preventDefault(); const c=code.value.trim(); if(!c) return alert("کد پذیرش خالی است"); btn.disabled=true; btn.textContent="در حال ساخت PDF..."; try{ const r=await fetch(`/api/v1/receipt_fa2/${c}`); const b=await r.blob(); const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=c+"_fa.pdf"; a.click(); URL.revokeObjectURL(a.href);}catch(err){ alert("خطا در ساخت PDF"); console.error(err);} finally{ btn.disabled=false; btn.textContent="دانلود قبض فارسی"; } }); }
+  /* تطبیق با هر دو شکل /tests */
+  const cont=$("#tests-container")||$("#tests-grid"); if(cont && !cont.dataset.loaded){ cont.dataset.loaded="1"; fetch("/api/v1/tests").then(r=>r.json()).then(d=>{ const list = Array.isArray(d) ? d : (d.tests||[]); const byCat={}; list.forEach(t=>{ (byCat[t.category] ||= []).push(t.name); }); Object.keys(byCat).forEach(cat=>{ const h=document.createElement("div"); h.style="font-weight:700;margin:8px 0 6px"; h.textContent=cat; cont.appendChild(h); byCat[cat].forEach(name=>{ const lbl=document.createElement("label"); lbl.style="display:flex;align-items:center;gap:6px;white-space:nowrap"; lbl.innerHTML=`<input type="checkbox" name="tests" value="${name}"> <span>${name}</span>`; cont.appendChild(lbl); }); }); }).catch(e=>console.error("load tests",e)); }
+})();
+</script>
+<script id="hotfix-clerk-tests-save">
+(function(){
+  const $=q=>document.querySelector(q); const $$=q=>Array.from(document.querySelectorAll(q));
+  const btn=$("#download-pdf-fa"), code=$("#admission-code");
+  if(!btn || !code || btn.dataset.bound2==="1") return;
+  btn.dataset.bound2="1";
+  btn.addEventListener("click", async function(e){
+    e.stopImmediatePropagation(); // جلوی هندلرهای قدیمی
+    e.preventDefault();
+    const c = (code.value||"").trim();
+    if(!c) return alert("کد پذیرش خالی است");
+    const tests = $$('input[name="tests"]:checked').map(i=>i.value);
+    try{
+      // 1) ذخیره تستها
+      await fetch(`/api/v1/admissions/${encodeURIComponent(c)}/tests`,{
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({tests})
+      });
+    }catch(err){ console.warn("save tests failed", err); }
+    // 2) دانلود PDF
+    try{
+      btn.disabled=true; btn.textContent="در حال ساخت PDF...";
+      const r=await fetch(`/api/v1/receipt_fa2/${encodeURIComponent(c)}`);
+      if(!r.ok) throw new Error("pdf request failed");
+      const b=await r.blob();
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(b); a.download=c+"_fa.pdf"; a.click();
+      URL.revokeObjectURL(a.href);
+    }catch(err){ alert("خطا در ساخت PDF"); console.error(err); }
+    finally{ btn.disabled=false; btn.textContent="دانلود قبض فارسی"; }
+  }, true); // capture=true تا قبل از بقیه هندلرها اجرا شود
+})();
+</script>
+<script src="/_hotfix_pdf_tests.js?v=1760028429"></script>
+<script src="/_clerk_hotfix_bundle.js?v=1760080160"></script>
+<script src="/_clerk_ux.js?v=1760070202"></script>
+<script src="/_clerk_pdf_link_hotfix.js?v=1760070932"></script>
+<script src="/_clerk_ux.js?v=1760079897"></script>
+<script src="/_clerk_ux.js?v=1760088334"></script>
+<script src="/_clerk_ux.js?v=1760093595"></script>
+<script src="/_hotfix_submit.js?v=1760097524"></script>
+</body></html>
+<!-- 🔽 دکمه دانلود قبض فارسی -->
+<div style="margin-top: 15px; text-align:center;">
+  <button id="download-pdf-fa" class="btn btn-success" style="font-family: Vazir, sans-serif;">
+    📄 دانلود قبض فارسی (PDF)
+  </button>
+</div>
+
+<!-- 🔬 انتخاب نوع آزمایشها -->
+<div class="form-group" style="margin-top:15px;">
+  <label for="tests-container" style="font-weight:bold;">آزمایشها</label>
+  <div id="tests-container"
+       style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px,1fr)); gap:8px; margin-top:10px;">
+  </div>
+</div>
+<!-- 🔽 دکمه دانلود قبض فارسی -->
+<div style="margin-top: 15px; text-align:center;">
+  <button id="download-pdf-fa" class="btn btn-success" style="font-family: Vazir, sans-serif;">
+    📄 دانلود قبض فارسی (PDF)
+  </button>
+<script src="/_inject_tests.js?v=1760096271"></script>
+<script src="/_inject_tests.js?v=1760096271"></script>
+<script src="/_inject_tests.js?v=1760096271"></script>
+</div>
+<!-- 🔽 دکمه دانلود قبض فارسی -->
+<div style="margin-top: 15px; text-align:center;">
+  <button id="download-pdf-fa" class="btn btn-success" style="font-family: Vazir, sans-serif;">
+    📄 دانلود قبض فارسی (PDF)
+  </button>
+</div>
+<!-- 🔬 انتخاب نوع آزمایشها -->
+<div class="form-group" style="margin-top:15px;">
+  <label for="tests-container" style="font-weight:bold;">آزمایشها</label>
+  <div id="tests-container"
+       style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px,1fr)); gap:8px; margin-top:10px;">
+    <!-- لیست آزمایشها بهصورت داینامیک توسط clerk.js لود میشود -->
+  </div>
+<script src="/_inject_tests.js?v=1760096271"></script>
+</div>
+<!-- 🔽 دکمه دانلود قبض فارسی -->
+<div style="margin-top: 15px; text-align:center;">
+  <button id="download-pdf-fa" class="btn btn-success" style="font-family: Vazir, sans-serif;">
+    📄 دانلود قبض فارسی (PDF)
+  </button>
+</div>
+<!-- 🔽 دکمه دانلود قبض فارسی -->
+<div style="margin-top: 15px; text-align:center;">
+  <button id="download-pdf-fa" class="btn btn-success" style="font-family: Vazir, sans-serif;">
+    📄 دانلود قبض فارسی (PDF)
+  </button>
+</div>
+<!-- 🔬 انتخاب نوع آزمایشها -->
+<div class="form-group" style="margin-top:15px;">
+  <label for="tests-container" style="font-weight:bold;">آزمایشها</label>
+  <div id="tests-container"
+       style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px,1fr)); gap:8px; margin-top:10px;">
+    <!-- لیست آزمایشها بهصورت داینامیک توسط clerk.js لود میشود -->
+  </div>
+</div>
+<!-- 🔽 دکمه دانلود قبض فارسی -->
+<div style="margin-top: 15px; text-align:center;">
+  <button id="download-pdf-fa" class="btn btn-success" style="font-family: Vazir, sans-serif;">
+    📄 دانلود قبض فارسی (PDF)
+  </button>
+</div>
+<!-- 🔬 انتخاب نوع آزمایشها -->
+<div class="form-group" style="margin-top:15px;">
+  <label for="tests-container" style="font-weight:bold;">آزمایشها</label>
+  <div id="tests-container"
+       style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px,1fr)); gap:8px; margin-top:10px;">
+    <!-- لیست آزمایشها بهصورت داینامیک توسط clerk.js لود میشود -->
+  </div>
+</div>
+<!-- SCRUB-CROSS-PANELS-START -->
+<script id="scrub-cross-panels">
+(function(){
+  function scrubNode(root){
+    try{
+      root.querySelectorAll('a[href*="/panel/phleb.html"],a[href*="/panel/lab.html"]').forEach(el=>el.remove());
+      const badTexts = [
+        "باز کردن در خون گیر","باز کردن در خونگیر",
+        "باز کردن در آزمایشگاه","باز کردن در ازمایشگاه","باز کردن در آزمايشگاه"
+      ];
+      root.querySelectorAll('a,button,div,span,p,li').forEach(el=>{
+        const t = (el.textContent||'').replace(/\s+/g,' ').trim();
+        if(badTexts.some(x=>t.includes(x))) el.remove();
+      });
+      const urlRe = /(https?:\/\/[^\s<>"']*\/panel\/(?:phleb|lab)\.html[^\s<>"']*)/ig;
+      root.querySelectorAll('div,span,p,li,pre,code').forEach(el=>{
+        const html = el.innerHTML;
+        if(urlRe.test(html)){
+          el.innerHTML = html.replace(urlRe,'');
+        }
+      });
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const repl = [];
+      while(walker.nextNode()){
+        const n = walker.currentNode;
+        if(/\/panel\/(?:phleb|lab)\.html/i.test(n.nodeValue||'')){
+          repl.push(n);
+        }
+      }
+      repl.forEach(n=>{
+        n.nodeValue = (n.nodeValue||'').replace(/https?:\/\/[^\s<>"']*\/panel\/(?:phleb|lab)\.html[^\s<>"']*/ig,'');
+      });
+    }catch(e){}
+  }
+
+  function scrubAll(){ scrubNode(document.body || document); }
+
+  try{ window.openPhleb = function(){return false}; }catch(_){}
+  try{ window.openLab   = function(){return false}; }catch(_){}
+
+  document.addEventListener('DOMContentLoaded', scrubAll);
+  const mo = new MutationObserver((muts)=>{
+    for(const m of muts){
+      for(const n of m.addedNodes){
+        if(n && (n.querySelectorAll||n.nodeType===Node.TEXT_NODE)){
+          if(n.querySelectorAll) scrubNode(n); else scrubAll();
+        }
+      }
+    }
+  });
+  mo.observe(document.documentElement, {childList:true, subtree:true});
+  let c=0; const iv=setInterval(()=>{ scrubAll(); if(++c>30) clearInterval(iv); }, 300);
+})();
+</script>
+<!-- SCRUB-CROSS-PANELS-END -->

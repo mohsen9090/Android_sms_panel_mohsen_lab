@@ -1,0 +1,712 @@
+<!doctype html><html lang="fa" dir="rtl">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d1117">
+<script>document.addEventListener("DOMContentLoaded",()=>{document.body.style.webkitTouchCallout="none";document.body.style.webkitUserSelect="none";document.body.style.msTouchAction="manipulation";document.body.style.touchAction="manipulation";});</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
+<meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="0"/>
+<title>پنل اپراتور آزمایشگاه — سینک + نوتیف</title>
+<link rel="stylesheet" href="/panel/_shared.css">
+<style>
+.badge.mini{font-size:12px;padding:4px 8px;opacity:.95}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid #8fb6ff;border-top-color:transparent;border-radius:50%;vertical-align:-2px;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.lockBox{margin-top:8px;background:#2a1a1a;border:1px solid #5a2a2a;color:#ffb3b3;padding:10px 12px;border-radius:10px}
+.actions button:disabled{opacity:.5;cursor:not-allowed}
+.status-badge-closed{background:#6a1b1b !important;color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>پنل اپراتور آزمایشگاه</h1>
+
+  <div class="card">
+    <div class="grid">
+      <input id="op" placeholder="شناسه اپراتور (مثلاً L01)">
+      <select id="st">
+        <option value="">همه وضعیتها</option>
+        <option>sent_to_lab</option><option>registered</option><option>processing</option>
+        <option>completed</option><option>returned</option>
+      </select>
+      <input id="q" placeholder="جستجو: نام/کدملی/ADM…">
+    </div>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button id="apply">اعمال</button>
+      <button id="reload" class="secondary">بازخوانی</button>
+      <button id="syncBtn" class="secondary">همگامسازی</button>
+      <span id="syncStat" class="badge mini">sync: --</span>
+      <span id="busy" style="display:none" class="spinner"></span>
+    </div>
+    <div id="t" class="toast"></div>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<script>
+const API='/api/v1';
+const LSK='lab_cache_v1';
+const syncStat=document.getElementById('syncStat');
+const busy=document.getElementById('busy');
+const listBox=document.getElementById('list');
+const qs=new URLSearchParams(location.search); if(qs.get('q')) document.getElementById('q').value=qs.get('q');
+const toast=(m,ok=true)=>{const t=document.getElementById('t');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1900);};
+
+function tsNow(){return new Date().toISOString().replace('T',' ').split('.')[0];}
+function setBusy(v){busy.style.display=v?'inline-block':'none';}
+function setSyncLabel(txt,ok){syncStat.textContent='sync: '+txt; syncStat.style.opacity=ok?1:.65;}
+
+function cacheSave(obj){ try{localStorage.setItem(LSK, JSON.stringify(obj));}catch(e){} }
+function cacheLoad(){ try{const s=localStorage.getItem(LSK); return s?JSON.parse(s):null;}catch(e){return null;} }
+
+/* شبکه با آنتیکش + timeout */
+async function fetchAdmissions(params){
+  const q=new URLSearchParams(params||{}); q.append('_', Date.now());
+  const ctrl=new AbortController(); const to=setTimeout(()=>ctrl.abort(), 9000);
+  try{
+    const r=await fetch(API+'/admissions?'+q.toString(),{cache:'no-store',signal:ctrl.signal,headers:{'pragma':'no-cache','cache-control':'no-store'}});
+    clearTimeout(to); const j=await r.json().catch(()=>({}));
+    return j && j.admissions ? j.admissions : [];
+  }catch(e){ clearTimeout(to); return null; }
+}
+function TL(items){
+  return '<div class="thread">'+
+    (items.map(it=> it.type==='msg'
+      ? ('🗨️ '+it.role+' • '+it.created_at+' — '+(it.text||''))
+      : ('📎 '+it.role+' • '+it.created_at+' — <a class="link" target="_blank" href="/'+it.file_path+'">'+(it.kind||'file')+'</a>')
+    ).join('<br>') || '—') + '</div>';
+}
+async function loadTL(id,box){
+  try{ const r=await fetch(API+'/thread?'+new URLSearchParams({admission_id:id}),{cache:'no-store'});
+       const j=await r.json().catch(()=>({items:[]})); box.innerHTML=TL(j.items||[]); }
+  catch(e){ box.innerHTML=TL([]); }
+}
+
+function renderList(arr){
+  listBox.innerHTML='';
+  if(!arr || !arr.length){ listBox.innerHTML='<div class="card">موردی یافت نشد.</div>'; return; }
+
+  arr.forEach(a=>{
+    const closed = (a.status==='completed');
+    const returned = (a.status==='returned');
+
+    const el=document.createElement('div'); el.className='card';
+    el.innerHTML =
+      '<div>'
+        +'<span class="badge">'+(a.adm_code||a.admission_code||'')+'</span> — '
+        +'<span class="badge '+(closed||returned?'status-badge-closed':'')+'">'+(a.status||'')+'</span>'
+        +(a.file_path?' • <a class="link" target="_blank" href="/'+a.file_path+'">کارت</a>':'')
+        +(a.result_pdf?' • <a class="link" target="_blank" href="/'+a.result_pdf+'">نتیجه</a>':'')
+      +'</div>'
+      +'<div class="grid">'
+        +'<div class="cell"><div class="ttl">پذیرش</div>'+((a.first_name||'')+' '+(a.last_name||''))+'</div>'
+        +'<div class="cell"><div class="ttl">کد ملی</div><div class="num">'+(a.national_id||'—')+'</div></div>'
+        +'<div class="cell"><div class="ttl">آزمایشها</div>'+(a.tests||'—')+'</div>'
+        +'<div class="cell"><div class="ttl">کُد نمونه</div><input class="sample" placeholder="TBT-YYMMDD-XXX" value="'+(a.sample_code||'')+'" '+(closed?'disabled':'')+'></div>'
+        +'<div class="cell"><div class="ttl">یادداشت نتیجه</div><input class="note" placeholder="توضیح…" value="'+(a.result_note||'')+'" '+(closed?'disabled':'')+'></div>'
+        +'<div class="cell"><div class="ttl">نتیجه (PDF/عکس)</div><label class="secondary" style="padding:8px 10px;cursor:pointer"><input type="file" class="up" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp" '+(closed?'disabled':'')+'>آپلود</label></div>'
+      +'</div>'
+      +'<div class="actions" style="margin-top:8px">'
+        +'<button class="ok accept" '+(closed?'disabled':'')+'>پذیرش بسته</button>'
+        +'<button class="secondary proc" '+(closed?'disabled':'')+'>Processing</button>'
+        +'<button class="ok done" '+(closed?'disabled':'')+'>اتمام</button>'
+        +'<button class="warn back" '+(closed?'disabled':'')+'>برگشت</button>'
+        +'<label class="secondary" style="padding:8px 10px;cursor:pointer"><input type="file" class="u2clerk" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.webp" '+(closed?'disabled':'')+'>فایل به منشی</label>'
+        +'<input class="msg" placeholder="پیام به منشی/خونگیر…" '+(closed?'disabled':'')+'> <button class="secondary send" '+(closed?'disabled':'')+'>ارسال پیام</button>'
+      +'</div>'
+      +(closed?'<div class="lockBox">🔒 این پذیرش بسته شده و قابل ویرایش نیست.</div>':'')
+      +'<div class="ttl" style="margin-top:6px">تایملاین</div><div class="boxTl">—</div>';
+
+    const sample=el.querySelector('.sample'), note=el.querySelector('.note'),
+          up=el.querySelector('.up'), msg=el.querySelector('.msg'),
+          boxTl=el.querySelector('.boxTl'), u2c=el.querySelector('.u2clerk');
+
+    if(!closed){
+      el.querySelector('.accept').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');fd.append('sample_code',sample.value||'');const r=await fetch(API+'/lab/accept',{method:'POST',body:fd});const j=await r.json().catch(()=>({}));if(j.sample_code && !sample.value) sample.value=j.sample_code;toast('ثبت شد');loadTL(a.id,boxTl);sync(false);}
+      el.querySelector('.proc').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');await fetch(API+'/lab/processing',{method:'POST',body:fd});toast('Processing');loadTL(a.id,boxTl);sync(false);}
+      el.querySelector('.done').onclick=async()=>{const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');fd.append('result_note',note.value||'');if(up.files[0])fd.append('result_pdf',up.files[0]);await fetch(API+'/lab/complete',{method:'POST',body:fd});toast('نتیجه ثبت شد');loadTL(a.id,boxTl);sync(false);}
+      el.querySelector('.back').onclick=async()=>{const reason=prompt('علت برگشت؟',note.value||'');if(reason===null)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('operator_id',op.value||'L00');fd.append('reason',reason);await fetch(API+'/lab/reject',{method:'POST',body:fd});toast('برگشت داده شد');loadTL(a.id,boxTl);sync(false);}
+      u2c.onchange=async()=>{const f=u2c.files[0];if(!f)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('role','lab');fd.append('kind','to_clerk');fd.append('file',f);await fetch(API+'/attach/upload',{method:'POST',body:fd});toast('فایل به منشی ارسال شد');loadTL(a.id,boxTl);};
+      el.querySelector('.send').onclick=async()=>{const m=msg.value.trim();if(!m)return;const fd=new FormData();fd.append('admission_id',a.id);fd.append('role','lab');fd.append('text',m);await fetch(API+'/msg/add',{method:'POST',body:fd});msg.value='';toast('پیام ارسال شد');loadTL(a.id,boxTl);};
+    }
+
+    listBox.appendChild(el);
+    loadTL(a.id,boxTl);
+  });
+}
+
+/* سینک مرکزی */
+let syncing=false;
+async function sync(force=true){
+  if(syncing) return;
+  syncing=true; setBusy(true);
+  const qv=(document.getElementById('q').value||'').trim();
+  const st=(document.getElementById('st').value||'');
+  const net=await fetchAdmissions({q:qv,status:st});
+  const now=tsNow();
+
+  if(Array.isArray(net)){
+    renderList(net);
+    cacheSave({ts:now, q:qv, st:st, list:net});
+    setSyncLabel(now, true);
+  }else{
+    const c=cacheLoad();
+    if(c && Array.isArray(c.list) && (!force || ((c.q||'')===qv && (c.st||'')===st))){
+      renderList(c.list);
+      setSyncLabel((c.ts||now)+' (cache)', false);
+      toast('شبکه نبود — از کش نمایش داده شد', false);
+    }else{
+      renderList([]);
+      setSyncLabel(now,false);
+      toast('نه شبکه، نه کش — لیست خالی', false);
+    }
+  }
+  setBusy(false); syncing=false;
+}
+
+/* دکمهها */
+document.getElementById('apply').onclick=()=>sync(true);
+document.getElementById('reload').onclick=()=>sync(true);
+document.getElementById('syncBtn').onclick=()=>{ try{localStorage.removeItem(LSK);}catch(e){} sync(true); };
+
+/* فوکوس/برگشت/آنلاین => سینک مجدد */
+window.addEventListener('pageshow', (e)=>{ if(e.persisted) sync(true); });
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') sync(false); });
+window.addEventListener('online', ()=> sync(false));
+
+/* شروع */
+sync(true);
+</script>
+
+<!-- نوتیف اختصاصی آزمایشگاه -->
+<link rel="stylesheet" href="/panel/phleb-bell.css">
+<script src="/panel/lab-bell.js?v=1762204091"></script>
+</body></html>
+
+
+</body>
+
+<!-- === SMART-UPLOAD-START (v6) === -->
+<style>
+#su-fab{position:fixed;right:18px;bottom:18px;z-index:9999;width:64px;height:64px;border-radius:50%;border:0;background:#1f6feb;color:#fff;font:700 28px/64px sans-serif;box-shadow:0 0 16px #1f6feb99}
+#su-modal{display:none;position:fixed;inset:0;z-index:10000;background:#0009;align-items:center;justify-content:center}
+#su-box{width:92%;max-width:460px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;color:#fff;direction:rtl;text-align:right}
+#su-list .item{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px;margin:6px 0;cursor:pointer}
+#su-list .item.open{border-color:#1f6feb;background:#1f6feb22}
+#su-list .item.selected{border-color:#2ea043;background:#2ea04333}
+#su-actions{display:flex;gap:8px;justify-content:center;margin-top:10px}
+#su-actions button{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:8px 14px}
+#su-manual{width:100%;margin-top:8px;border-radius:6px;padding:10px;border:1px solid #30363d;background:#0d1117;color:#fff}
+.su-chip{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;background:#2ea04322;color:#2ea043;font-size:12px}
+</style>
+
+<button id="su-fab" title="آپلود نتیجه">📎</button>
+<div id="su-modal"><div id="su-box">
+  <h3 style="margin:6px 0 12px 0">انتخاب پذیرش باز</h3>
+  <div id="su-list">در حال جستجو…</div>
+  <input id="su-manual" placeholder="یا دستی بنویسید: ADM0025">
+  <div id="su-actions">
+    <button id="su-cancel" type="button">لغو</button>
+    <button id="su-go"     type="button">ادامه</button>
+  </div>
+</div></div>
+<input id="su-file" type="file" accept="image/*,application/pdf" style="display:none">
+
+<script>
+(function(){
+  // کاهش 딜ِی لمس در WebView
+  document.addEventListener('DOMContentLoaded',()=>{document.body.addEventListener('touchstart',()=>{}, {passive:true});});
+
+  const $=s=>document.querySelector(s);
+  const fab=$("#su-fab"), modal=$("#su-modal"), list=$("#su-list"), manual=$("#su-manual"),
+        btnCancel=$("#su-cancel"), btnGo=$("#su-go"), file=$("#su-file");
+
+  let selectedCode="";
+
+  // معیار «باز» بودن کارت‌ها:
+  // 1) عنصر دارای data-patient-code
+  // 2) قفل نبودن: نه data-locked="1" و نه کلاس locked و نه متن 🔒
+  function isOpenCard(el){
+    if(!el || !el.dataset) return false;
+    const code=el.dataset.patientCode||"";
+    if(!/^ADM\d{3,6}$/.test(code)) return false;
+    if(el.dataset.locked==="1") return false;
+    const txt=(el.innerText||"").toLowerCase();
+    if(el.classList.contains('locked')) return false;
+    if(txt.includes('🔒')||txt.includes('قفل')||txt.includes('locked')) return false;
+    return true;
+  }
+
+  function scanOpenCodes(){
+    const cards=[...document.querySelectorAll('[data-patient-code]')];
+    const open=cards.filter(isOpenCard).map(el=>el.dataset.patientCode.trim().toUpperCase());
+    return [...new Set(open)];
+  }
+
+  function openModal(){
+    selectedCode="";
+    const open=scanOpenCodes();
+    if(open.length){
+      list.innerHTML=open.map(c=>`<div class="item open" data-code="${c}">${c}</div>`).join('');
+    }else{
+      list.innerHTML=`<div class="item">پذیرش بازی یافت نشد. دستی وارد کنید.</div>`;
+    }
+    modal.style.display='flex';
+  }
+  function closeModal(){ modal.style.display='none'; }
+
+  list.addEventListener('click', (e)=>{
+    const it=e.target.closest('.item'); if(!it || !it.dataset.code) return;
+    list.querySelectorAll('.item').forEach(x=>x.classList.remove('selected'));
+    it.classList.add('selected');
+    selectedCode=it.dataset.code;
+    manual.value=selectedCode;
+  });
+
+  btnCancel.onclick=closeModal;
+
+  btnGo.onclick=()=>{
+    selectedCode=(manual.value||selectedCode||"").trim().toUpperCase();
+    if(!/^ADM\d{3,6}$/.test(selectedCode)){ alert("کد پذیرش معتبر وارد کنید (مثل ADM0025)"); return; }
+    closeModal();
+    file.click();
+  };
+
+  file.onchange=()=>{
+    const f=file.files[0]; if(!f) return;
+    // اگر صفحه NIC/کدملی کنار کارت هست، تلاش برای خواندن:
+    let nid=null;
+    try{
+      const card=document.querySelector(`[data-patient-code="${selectedCode}"]`);
+      const guess=(card?card.innerText:"").match(/\b\d{8,12}\b/);
+      nid=guess?guess[0]:selectedCode; // fallback
+    }catch(e){ nid=selectedCode; }
+
+    const fd=new FormData();
+    fd.append('patient_code', selectedCode);
+    fd.append('code', selectedCode);
+    fd.append('nid',  nid);
+    fd.append('file', f);
+
+    fab.textContent='⏳';
+    fetch('/api/v1/patient/upload', {method:'POST', body:fd})
+      .then(r=>r.text())
+      .then(txt=>{
+        let j; try{ j=JSON.parse(txt); }catch{ j={raw:txt}; }
+        if((j && j.status==='ok') || j.ok===true){
+          // برچسب روی همان کارت
+          const card=document.querySelector(`[data-patient-code="${selectedCode}"]`);
+          if(card){
+            card.style.opacity='0.94';
+            const chip=document.createElement('span');
+            chip.className='su-chip';
+            chip.textContent='📄 نتیجه ثبت شد';
+            card.appendChild(chip);
+            // تلاش برای کلیک «اتمام» در همان کارت
+            const finishBtn = card.querySelector('[data-action="finish"], .finish-btn, button, a');
+            if(finishBtn && /اتمام|finish/i.test(finishBtn.innerText||"")) {
+              try { finishBtn.click(); } catch(_) {}
+            }
+          }
+          alert('✅ نتیجه برای '+selectedCode+' ثبت شد');
+        }else{
+          alert('⚠️ پاسخ نامعتبر:\n'+txt);
+        }
+      })
+      .catch(e=>alert('❌ خطای شبکه/وب‌ویو: '+e))
+      .finally(()=>{ fab.textContent='📎'; file.value=''; });
+  };
+
+  fab.onclick=openModal;
+})();
+</script>
+<!-- === SMART-UPLOAD-END (v6) === -->
+<!-- ### LAB-UPLOADER-FINAL-START ### -->
+<style>
+#lab-fab{position:fixed;right:18px;bottom:18px;z-index:999999;background:#1f6feb;color:#fff;border:none;border-radius:50px;padding:14px 18px;font-weight:700;box-shadow:0 8px 24px #0004;cursor:pointer}
+#lab-sheet{position:fixed;inset:0;background:#0008;z-index:99999;display:none;align-items:flex-end}
+#lab-sheet .box{background:#0d1117;border-radius:16px 16px 0 0;padding:16px;width:100%;max-height:75vh;overflow:auto;border-top:1px solid #30363d}
+#lab-code-list{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.lab-code{border:1px solid #30363d;background:#161b22;color:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:13px}
+.lab-code.pending{border-color:#1f6feb;background:#0d2847}
+#lab-manual{display:flex;gap:8px;margin-top:10px}
+#lab-manual input{flex:1;background:#0b1320;border:1px solid #30363d;color:#fff;border-radius:8px;padding:10px;font-size:14px}
+#lab-choose{background:#238636;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer}
+#lab-close{background:#444;color:#fff;border:none;border-radius:8px;padding:10px 14px;margin-top:10px;width:100%;cursor:pointer}
+</style>
+
+<button id="lab-fab">📎 آپلود نتیجه</button>
+<div id="lab-sheet"><div class="box">
+  <h3 style="color:#58a6ff;margin-bottom:10px">انتخاب پذیرش</h3>
+  <div id="lab-code-list"></div>
+  <div id="lab-manual">
+    <input id="lab-code" placeholder="یا دستی: ADM0034" dir="ltr" inputmode="latin">
+    <button id="lab-choose">انتخاب فایل</button>
+  </div>
+  <button id="lab-close">بستن</button>
+  <input id="lab-file" type="file" accept="image/*,application/pdf" style="display:none">
+</div></div>
+
+<script>
+(()=> {
+'use strict';
+const fab=document.getElementById('lab-fab');
+const sheet=document.getElementById('lab-sheet');
+const list=document.getElementById('lab-code-list');
+const codeInput=document.getElementById('lab-code');
+const chooseBtn=document.getElementById('lab-choose');
+const closeBtn=document.getElementById('lab-close');
+const fileInput=document.getElementById('lab-file');
+let selected=null;
+
+function findAdmissions(){
+  const result=[], seen=new Set();
+  document.querySelectorAll('*').forEach(el=>{
+    const txt=el.textContent||'';
+    const m=txt.match(/\bADM\d{3,6}\b/gi);
+    if(m) for(const code of m){
+      const up=code.toUpperCase();
+      if(seen.has(up)) continue;
+      seen.add(up);
+      const nid=(txt.match(/\b\d{10}\b/)||[])[0]||'';
+      const pending=/pending|processing|باز/i.test(txt);
+      result.push({code:up,nid,status:pending?'pending':'done',el});
+    }
+  });
+  return result;
+}
+
+function highlight(el){
+  if(!el) return;
+  el.style.outline='2px solid #1f6feb';
+  setTimeout(()=>el.style.outline='',800);
+  el.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+fab.onclick=()=>{
+  list.innerHTML='';
+  const arr=findAdmissions();
+  if(arr.length===0) list.innerHTML='<div style="color:#bbb;font-size:13px">هیچ پذیرشی پیدا نشد</div>';
+  arr.forEach(adm=>{
+    const b=document.createElement('button');
+    b.textContent=adm.code+(adm.status==='pending'?' • باز':'');
+    b.className='lab-code '+adm.status;
+    b.onclick=()=>{
+      selected=adm;
+      codeInput.value=adm.code;
+      highlight(adm.el);
+    };
+    list.appendChild(b);
+  });
+  sheet.style.display='flex';
+};
+closeBtn.onclick=()=>sheet.style.display='none';
+
+chooseBtn.onclick=()=>{
+  const code=(codeInput.value||'').trim().toUpperCase();
+  if(!/^ADM\d{3,6}$/.test(code)){alert('کد معتبر نیست');return;}
+  selected=selected||{code,nid:''};
+  fileInput.click();
+};
+
+fileInput.addEventListener('change',async()=>{
+  const f=fileInput.files[0];
+  if(!f){return;}
+  fab.disabled=true; chooseBtn.disabled=true; chooseBtn.textContent='⏳ در حال آپلود...';
+  const fd=new FormData();
+  fd.append('code',selected.code);
+  fd.append('patient_code',selected.code);
+  fd.append('nid',selected.nid||'0000000000');
+  fd.append('file',f);
+  try{
+    const r=await fetch('/api/v1/patient/upload',{method:'POST',body:fd});
+    const t=await r.text(); let j={}; try{j=JSON.parse(t);}catch{}
+    if(j.ok||j.status==='ok'){alert('✅ ثبت موفق '+selected.code); location.reload();}
+    else alert('⚠️ پاسخ سرور:\n'+t);
+  }catch(e){alert('❌ خطا '+e.message);}
+  finally{
+    fab.disabled=false; chooseBtn.disabled=false; chooseBtn.textContent='انتخاب فایل';
+    fileInput.value=''; sheet.style.display='none';
+  }
+},{capture:true});
+})();
+</script>
+<!-- ### LAB-UPLOADER-FINAL-END ### -->
+<!-- ### LAB-UPLOADER-FINAL-START ### -->
+<style>
+#lab-fab{position:fixed;right:18px;bottom:18px;z-index:999999;background:#1f6feb;color:#fff;border:none;border-radius:50px;padding:14px 18px;font-weight:700;box-shadow:0 8px 24px #0004;cursor:pointer}
+#lab-sheet{position:fixed;inset:0;background:#0008;z-index:99999;display:none;align-items:flex-end}
+#lab-sheet .box{background:#0d1117;border-radius:16px 16px 0 0;padding:16px;width:100%;max-height:75vh;overflow:auto;border-top:1px solid #30363d}
+#lab-code-list{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.lab-code{border:1px solid #30363d;background:#161b22;color:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:13px}
+.lab-code.pending{border-color:#1f6feb;background:#0d2847}
+#lab-manual{display:flex;gap:8px;margin-top:10px}
+#lab-manual input{flex:1;background:#0b1320;border:1px solid #30363d;color:#fff;border-radius:8px;padding:10px;font-size:14px}
+#lab-choose{background:#238636;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer}
+#lab-close{background:#444;color:#fff;border:none;border-radius:8px;padding:10px 14px;margin-top:10px;width:100%;cursor:pointer}
+</style>
+
+<button id="lab-fab">📎 آپلود نتیجه</button>
+<div id="lab-sheet"><div class="box">
+  <h3 style="color:#58a6ff;margin-bottom:10px">انتخاب پذیرش</h3>
+  <div id="lab-code-list"></div>
+  <div id="lab-manual">
+    <input id="lab-code" placeholder="یا دستی: ADM0034" dir="ltr" inputmode="latin">
+    <button id="lab-choose">انتخاب فایل</button>
+  </div>
+  <button id="lab-close">بستن</button>
+  <input id="lab-file" type="file" accept="image/*,application/pdf" style="display:none">
+</div></div>
+
+<script>
+(()=> {
+'use strict';
+const fab=document.getElementById('lab-fab');
+const sheet=document.getElementById('lab-sheet');
+const list=document.getElementById('lab-code-list');
+const codeInput=document.getElementById('lab-code');
+const chooseBtn=document.getElementById('lab-choose');
+const closeBtn=document.getElementById('lab-close');
+const fileInput=document.getElementById('lab-file');
+let selected=null;
+
+function findAdmissions(){
+  const result=[], seen=new Set();
+  document.querySelectorAll('*').forEach(el=>{
+    const txt=el.textContent||'';
+    const m=txt.match(/\bADM\d{3,6}\b/gi);
+    if(m) for(const code of m){
+      const up=code.toUpperCase();
+      if(seen.has(up)) continue;
+      seen.add(up);
+      const nid=(txt.match(/\b\d{10}\b/)||[])[0]||'';
+      const pending=/pending|processing|باز/i.test(txt);
+      result.push({code:up,nid,status:pending?'pending':'done',el});
+    }
+  });
+  return result;
+}
+
+function highlight(el){
+  if(!el) return;
+  el.style.outline='2px solid #1f6feb';
+  setTimeout(()=>el.style.outline='',800);
+  el.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+fab.onclick=()=>{
+  list.innerHTML='';
+  const arr=findAdmissions();
+  if(arr.length===0) list.innerHTML='<div style="color:#bbb;font-size:13px">هیچ پذیرشی پیدا نشد</div>';
+  arr.forEach(adm=>{
+    const b=document.createElement('button');
+    b.textContent=adm.code+(adm.status==='pending'?' • باز':'');
+    b.className='lab-code '+adm.status;
+    b.onclick=()=>{
+      selected=adm;
+      codeInput.value=adm.code;
+      highlight(adm.el);
+    };
+    list.appendChild(b);
+  });
+  sheet.style.display='flex';
+};
+closeBtn.onclick=()=>sheet.style.display='none';
+
+chooseBtn.onclick=()=>{
+  const code=(codeInput.value||'').trim().toUpperCase();
+  if(!/^ADM\d{3,6}$/.test(code)){alert('کد معتبر نیست');return;}
+  selected=selected||{code,nid:''};
+  fileInput.click();
+};
+
+fileInput.addEventListener('change',async()=>{
+  const f=fileInput.files[0];
+  if(!f){return;}
+  fab.disabled=true; chooseBtn.disabled=true; chooseBtn.textContent='⏳ در حال آپلود...';
+  const fd=new FormData();
+  fd.append('code',selected.code);
+  fd.append('patient_code',selected.code);
+  fd.append('nid',selected.nid||'0000000000');
+  fd.append('file',f);
+  try{
+    const r=await fetch('/api/v1/patient/upload',{method:'POST',body:fd});
+    const t=await r.text(); let j={}; try{j=JSON.parse(t);}catch{}
+    if(j.ok||j.status==='ok'){alert('✅ ثبت موفق '+selected.code); location.reload();}
+    else alert('⚠️ پاسخ سرور:\n'+t);
+  }catch(e){alert('❌ خطا '+e.message);}
+  finally{
+    fab.disabled=false; chooseBtn.disabled=false; chooseBtn.textContent='انتخاب فایل';
+    fileInput.value=''; sheet.style.display='none';
+  }
+},{capture:true});
+})();
+</script>
+<!-- ### LAB-UPLOADER-FINAL-END ### -->
+<!-- ### CLEAN-UPLOADER-START ### -->
+<style>
+#lab-fab {position:fixed;right:18px;bottom:18px;z-index:999999;background:#1f6feb;
+  color:#fff;border:none;border-radius:50px;padding:14px 18px;font-weight:700;
+  box-shadow:0 8px 24px #0005;cursor:pointer}
+#lab-fab:active {transform:scale(.96)}
+
+#lab-sheet {position:fixed;inset:0;background:#0008;display:none;z-index:999998;
+  align-items:flex-end}
+#lab-sheet .box {background:#0d1117;border-radius:16px 16px 0 0;padding:16px;
+  width:100%;max-height:70vh;overflow:auto;border-top:1px solid #30363d}
+
+#codes {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.code-btn {border:1px solid #30363d;background:#161b22;color:#fff;
+  padding:8px 10px;border-radius:8px;font-size:13px;cursor:pointer}
+.code-btn.pending {border-color:#1f6feb;background:#0d2847}
+.code-btn.done {opacity:.4;pointer-events:none}
+
+#manual {display:flex;gap:8px;margin-top:10px}
+#manual input {flex:1;background:#0b1320;border:1px solid #30363d;color:#fff;
+  border-radius:8px;padding:10px;font-size:14px}
+#choose-file {background:#238636;color:#fff;border:none;border-radius:8px;
+  padding:10px 14px;font-weight:700;cursor:pointer}
+#cancel-sheet {background:#444;border:none;color:#fff;border-radius:8px;
+  padding:10px 14px;margin-top:10px;width:100%;cursor:pointer}
+
+.flash {outline:2px solid #1f6feb;animation:flash .8s ease}
+@keyframes flash {0%{box-shadow:0 0 0 0 #1f6feb55}100%{box-shadow:0 0 0 14px #1f6feb00}}
+</style>
+
+<button id="lab-fab">📎 آپلود نتیجه</button>
+
+<div id="lab-sheet">
+ <div class="box">
+   <h3 style="color:#58a6ff">انتخاب پذیرش باز</h3>
+   <div id="codes"></div>
+
+   <div id="manual">
+     <input id="manual-code" placeholder="یا دستی: ADM0034" dir="ltr" autocomplete="off">
+     <button id="choose-file">انتخاب فایل</button>
+   </div>
+
+   <button id="cancel-sheet">بستن</button>
+   <input id="file-real" type="file" accept="image/*,application/pdf" style="display:none">
+ </div>
+</div>
+
+<script>
+(()=>{
+'use strict';
+
+const fab=document.getElementById('lab-fab');
+const sheet=document.getElementById('lab-sheet');
+const codeList=document.getElementById('codes');
+const manual=document.getElementById('manual-code');
+const choose=document.getElementById('choose-file');
+const cancel=document.getElementById('cancel-sheet');
+const fileInput=document.getElementById('file-real');
+let selected=null;
+
+// 🔎 فقط پذیرش های باز (pending) را پیدا می‌کند
+function findOpen(){
+  const arr=[];
+  document.querySelectorAll('*').forEach(el=>{
+    const t=el.textContent||'';
+    const code=t.match(/\bADM\d{3,6}\b/gi);
+    if(!code) return;
+    code.forEach(c=>{
+      const up=c.toUpperCase();
+      if(/قفل|closed|completed/i.test(t)) return;
+      const nid=(t.match(/\b\d{10}\b/)||[])[0]||'';
+      arr.push({code:up,nid,el});
+    });
+  });
+  return arr;
+}
+
+function highlight(el){
+  if(!el) return;
+  el.classList.add('flash');
+  setTimeout(()=>el.classList.remove('flash'),800);
+  el.scrollIntoView({behavior:"smooth",block:"center"});
+}
+
+fab.onclick=()=>{
+  codeList.innerHTML="";
+  selected=null;
+
+  const found=findOpen();
+  if(found.length===0){
+    codeList.innerHTML='<div style="color:#aaa;font-size:13px">پذیرش باز یافت نشد</div>';
+  } else {
+    found.forEach(adm=>{
+      const b=document.createElement('button');
+      b.className='code-btn pending';
+      b.textContent=adm.code;
+      b.onclick=()=>{selected=adm;manual.value=adm.code;highlight(adm.el);};
+      codeList.appendChild(b);
+    });
+  }
+  sheet.style.display="flex";
+};
+
+cancel.onclick=()=>sheet.style.display="none";
+
+choose.onclick=()=>{
+  const code=(manual.value||'').trim().toUpperCase();
+  if(code && /^ADM\d{3,6}$/i.test(code)){
+    if(!selected) selected={code:code,nid:''};
+    selected.code=code;
+    fileInput.click();
+  }else{
+    alert("کد پذیرش معتبر نیست");
+  }
+};
+
+fileInput.addEventListener("change", async ()=>{
+  const f=fileInput.files[0];
+  if(!f) return;
+  
+  const fd=new FormData();
+  fd.append("patient_code", selected.code);
+  fd.append("code", selected.code);
+  if(selected.nid) fd.append("nid", selected.nid);
+  fd.append("file", f);
+
+  choose.disabled=true;
+  choose.textContent="⏳ در حال آپلود...";
+
+  try{
+    const res=await fetch("/api/v1/patient/upload", {method:"POST",body:fd});
+    const txt=await res.text();
+    let j={}; try{j=JSON.parse(txt);}catch(_){}
+
+    if(j.status==="ok"||j.ok){
+      alert("✅ فایل ثبت شد برای "+selected.code);
+
+      // پیام موفقیت زیر همان کارت
+      if(selected.el){
+        const div=document.createElement("div");
+        div.style.cssText="margin:6px 0;padding:6px 8px;background:#238636;color:#fff;border-radius:6px;font-size:12px";
+        div.innerHTML="✅ فایل آپلود شد";
+        selected.el.appendChild(div);
+        highlight(selected.el);
+      }
+
+      sheet.style.display="none";
+    } else {
+      alert("⚠️ پاسخ غیرمنتظره:\n"+txt);
+    }
+  }catch(err){
+    alert("❌ خطای شبکه: "+err);
+  }finally{
+    choose.disabled=false;
+    choose.textContent="انتخاب فایل";
+    fileInput.value="";
+  }
+});
+})();
+</script>
+
+<!-- ### CLEAN-UPLOADER-END ### -->

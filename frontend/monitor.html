@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>🧠 LaunchPanel Monitor</title>
+  <link rel="stylesheet" href="/shared/css/style.css">
+  <script src="/shared/js/app.js" defer></script>
+  <style>
+    body {
+      font-family: 'Vazirmatn', sans-serif;
+      background: linear-gradient(135deg, #05041e, #1c0068);
+      color: #fff;
+      text-align: center;
+      padding: 4%;
+    }
+    h1 { font-size: 2rem; color: #ffd166; margin-bottom: 1.5rem; }
+    table {
+      margin: 0 auto;
+      border-collapse: collapse;
+      width: 80%;
+      background: rgba(255,255,255,0.07);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    th, td {
+      padding: 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    th { background: rgba(255,255,255,0.1); }
+    td a { color: #80ffdb; text-decoration: none; }
+    .status { font-weight: bold; }
+    #last-check { margin-top: 20px; color: #bbb; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>🧠 وضعیت زنده LaunchPanel</h1>
+  <table>
+    <thead>
+      <tr>
+        <th>پنل</th>
+        <th>آدرس</th>
+        <th>وضعیت</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Admin</td><td><a href="https://admin.lab.claude24.com">admin.lab.claude24.com</a></td><td id="status-admin" class="status">...</td></tr>
+      <tr><td>Clerk</td><td><a href="https://clerk.lab.claude24.com">clerk.lab.claude24.com</a></td><td id="status-clerk" class="status">...</td></tr>
+      <tr><td>Lab</td><td><a href="https://lab.lab.claude24.com">lab.lab.claude24.com</a></td><td id="status-lab" class="status">...</td></tr>
+      <tr><td>Phleb</td><td><a href="https://phleb.lab.claude24.com">phleb.lab.claude24.com</a></td><td id="status-phleb" class="status">...</td></tr>
+      <tr><td>Patient</td><td><a href="https://patient.lab.claude24.com">patient.lab.claude24.com</a></td><td id="status-patient" class="status">...</td></tr>
+      <tr><td>API</td><td><a href="https://api.lab.claude24.com/api/v1/health">api.lab.claude24.com</a></td><td id="status-api" class="status">...</td></tr>
+    </tbody>
+  </table>
+  <div id="last-check">در حال بررسی...</div>
+</body>
+</html>

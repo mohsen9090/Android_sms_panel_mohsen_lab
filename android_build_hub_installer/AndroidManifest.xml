@@ -1,0 +1,44 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.labclaude24.hubinstaller"
+    android:versionCode="1760530439"
+    android:versionName="1.0.1760530439">
+
+  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="30"/>
+
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+  <!-- برای برخی گوشی‌های قدیمی؛ DownloadManager معمولاً بدونش هم کار می‌کند -->
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+  <!-- اجازه نصب از داخل اپ (Android 8+) -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+
+  <application
+      android:label="Lab Hub (Installer)"
+      android:icon="@mipmap/ic_launcher"
+      android:hardwareAccelerated="true"
+      android:usesCleartextTraffic="true"
+      android:theme="@android:style/Theme.Light.NoTitleBar.Fullscreen">
+      <activity
+          android:name=".MainActivity"
+          android:exported="true"
+          android:configChanges="orientation|screenSize|keyboardHidden"
+          android:windowSoftInputMode="adjustResize">
+          <intent-filter>
+              <action android:name="android.intent.action.MAIN"/>
+              <category android:name="android.intent.category.LAUNCHER"/>
+          </intent-filter>
+      </activity>
+
+      <!-- FileProvider (فول‌بک اگر لازم شد) -->
+      <provider
+          android:name="androidx.core.content.FileProvider"
+          android:authorities="com.labclaude24.hubinstaller.fileprovider"
+          android:exported="false"
+          android:grantUriPermissions="true">
+          <meta-data
+              android:name="android.support.FILE_PROVIDER_PATHS"
+              android:resource="@xml/file_paths"/>
+      </provider>
+  </application>
+</manifest>

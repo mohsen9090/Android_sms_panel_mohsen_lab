@@ -1,0 +1,39 @@
+<!doctype html><html lang="fa" dir="rtl"><head>
+  <meta charset="utf-8"><meta charset="utf-8">
+<title>منشی خونگیر (Clerk23)</title>
+<link rel="stylesheet" href="/panel/_fancy_v2.css?v=1760336504">
+<style>
+.fadein{animation:fadeIn .7s ease-in;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+.table{width:100%;border-collapse:collapse;margin-top:10px;}
+.table th,.table td{border-bottom:1px solid rgba(255,255,255,0.1);padding:8px;text-align:center;}
+.table th{color:var(--orange);}
+</style>
+</head><body>
+<h1>🎯 منشی خونگیر (Clerk23)</h1>
+<div class="card fadein">
+  <h3>➕ پذیرش بیمار جدید</h3>
+  <input id="name" placeholder="نام بیمار">
+  <input id="nat" placeholder="کد ملی">
+  <button onclick="addPatient()">ثبت پذیرش</button>
+  <div id="toast" class="toast"></div>
+</div>
+
+<div class="card fadein">
+  <h3>📋 لیست پذیرشهای امروز</h3>
+  <table class="table" id="tbl"><tr><th>نام</th><th>کد ملی</th><th>زمان</th></tr></table>
+</div>
+
+<script>
+function toast(m,ok=true){const t=document.getElementById('toast');t.className='toast show '+(ok?'okmsg':'errmsg');t.textContent=m;setTimeout(()=>t.classList.remove('show'),1500);}
+function addPatient(){
+ let n=name.value,p=nat.value;if(!n||!p){toast('اطلاعات ناقص',false);return;}
+ const t=new Date().toLocaleTimeString('fa-IR');
+ const row=document.createElement('tr');
+ row.innerHTML=`<td>${n}</td><td>${p}</td><td>${t}</td>`;
+ document.getElementById('tbl').appendChild(row);
+ name.value=nat.value='';
+ toast('✅ پذیرش ثبت شد');
+}
+</script>
+</body></html>

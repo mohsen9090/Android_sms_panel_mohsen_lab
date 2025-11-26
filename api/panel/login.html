@@ -1,0 +1,37 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ورود | سامانه آزمایشگاه</title>
+<link rel="stylesheet" href="/panel/_shared.css?v=1760357263"><script src="/panel/_auth.js"></script>
+<div class="wrap">
+  <h1>ورود</h1>
+  <div class="card">
+    <div class="grid">
+      <div>
+        <div class="row"><select id="role">
+          <option value="clerk">منشی</option><option value="phleb">خونگیر</option>
+          <option value="lab">آزمایشگاه</option><option value="admin">مدیریت</option>
+        </select></div>
+        <div class="row"><input id="user" placeholder="نام کاربری"><input id="pass" type="password" placeholder="رمز"></div>
+        <div class="row"><button id="go">ورود</button><button id="fill" class="secondary">پرکردن پیشفرض</button></div>
+        <div id="t" class="toast"></div>
+      </div>
+      <div>
+        <div class="row"><div class="kbd">منشی: clerk / clerk123</div></div>
+        <div class="row"><div class="kbd">خونگیر: phleb101 / phleb123</div></div>
+        <div class="row"><div class="kbd">آزمایشگاه: labop / lab123</div></div>
+        <div class="row"><div class="kbd">مدیریت: admin / admin123</div></div>
+        <div class="row"><small>بیمار با کد پذیرش و کدملی در <a class="link" href="/panel/patient.html">پنل بیمار</a></small></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const T=document.getElementById('t');
+function toast(m,ok=true){T.className='toast show '+(ok?'okmsg':'errmsg');T.textContent=m;setTimeout(()=>T.classList.remove('show'),1600);}
+document.getElementById('fill').onclick=()=>{
+  const m={clerk:['clerk','clerk123'],phleb:['phleb101','phleb123'],lab:['labop','lab123'],admin:['admin','admin123']}; const r=role.value; user.value=m[r][0]; pass.value=m[r][1];
+};
+document.getElementById('go').onclick=()=>{
+  const ok=login(role.value,user.value.trim(),pass.value.trim()); if(!ok) toast('نام کاربری/رمز نادرست',false);
+};
+</script>
+</html>

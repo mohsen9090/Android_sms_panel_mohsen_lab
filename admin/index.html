@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>LaunchPanel Admin Dashboard 🚀</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: "Vazirmatn", sans-serif;
+      background: linear-gradient(135deg, #ece9ff, #d7d0ff);
+      margin: 0;
+      padding: 0;
+      text-align: center;
+      direction: rtl;
+    }
+    h1 {
+      margin-top: 25px;
+      font-size: 28px;
+    }
+    .btn {
+      background-color: #6a00f4;
+      border: none;
+      color: white;
+      padding: 10px 20px;
+      margin: 8px;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    .btn:hover { background-color: #5100b3; }
+
+    #output {
+      margin: 20px auto;
+      max-width: 850px;
+      background: #fff;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+      text-align: right;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #ddd; padding: 10px; }
+    th { background-color: #f3f1ff; }
+
+    .loading { font-size: 18px; color: #6a00f4; }
+
+    .form {
+      background: #f9f7ff;
+      border: 1px solid #ddd;
+      padding: 15px;
+      margin: 15px 0;
+      border-radius: 10px;
+    }
+    .form input {
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      margin: 5px;
+      font-family: Vazirmatn;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🚀 LaunchPanel Admin Dashboard</h1>
+  <div>
+    <button class="btn" onclick="loadData('tests')">🔬 آزمایشها</button>
+    <button class="btn" onclick="loadData('patients')">🧍 بیماران</button>
+    <button class="btn" onclick="loadData('reports')">📄 گزارشات</button>
+  </div>
+
+  <div id="output"><p>در حال بارگذاری...</p></div>
+
+  <script>
+    const apiBase = "https://api.lab.claude24.com/api/v1";
+
+    async function loadData(type) {
+      const out = document.getElementById("output");
+      out.innerHTML = `<p class="loading">⏳ در حال دریافت دادهها از ${type}...</p>`;
+
+      try {
+        const res = await fetch(`${apiBase}/${type}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (type === "tests") renderTests(data.tests);
+        else if (type === "patients") renderPatients(data.patients);
+        else if (type === "reports") renderReports(data.reports);
+      } catch (err) {
+        out.innerHTML = `<p style="color:red">❌ خطا در دریافت داده: ${err}</p>`;
+      }
+    }
+
+    function renderTests(tests) {
+      let html = `
+        <h3>🔬 لیست آزمایشها (${tests.length})</h3>
+        <div class="form">
+          <h4>➕ افزودن آزمایش جدید</h4>
+          <input type="text" id="testName" placeholder="نام آزمایش">
+          <input type="text" id="testStatus" placeholder="وضعیت (مثلاً در حال انجام)">
+          <button class="btn" onclick="addTest()">ذخیره</button>
+        </div>
+        <table><tr><th>کد</th><th>نام آزمایش</th><th>وضعیت</th></tr>`;
+      for (const t of tests) {
+        html += `<tr><td>${t.id}</td><td>${t.name}</td><td>${t.status}</td></tr>`;
+      }
+      html += "</table>";
+      document.getElementById("output").innerHTML = html;
+    }
+
+    async function addTest() {
+      const name = document.getElementById("testName").value.trim();
+      const status = document.getElementById("testStatus").value.trim();
+      if (!name) return alert("نام آزمایش را وارد کنید!");
+
+      try {
+        const res = await fetch(`${apiBase}/tests`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ name, status })
+        });
+        const result = await res.json();
+        alert("✅ آزمایش جدید با موفقیت افزوده شد!");
+        loadData("tests");
+      } catch (err) {
+        alert("❌ خطا در ارسال داده: " + err);
+      }
+    }
+
+    function renderPatients(patients) {
+      let html = `<h3>🧍 لیست بیماران (${patients.length})</h3><table><tr><th>نام</th><th>سن</th><th>تعداد آزمایشها</th></tr>`;
+      for (const p of patients) {
+        html += `<tr><td>${p.name}</td><td>${p.age}</td><td>${p.tests}</td></tr>`;
+      }
+      html += "</table>";
+      document.getElementById("output").innerHTML = html;
+    }
+
+    function renderReports(reports) {
+      let html = `<h3>📄 گزارشات (${reports.length})</h3><ul>`;
+      for (const r of reports) {
+        html += `<li>🗓️ <b>${r.date}</b> — ${r.title}</li>`;
+      }
+      html += "</ul>";
+      document.getElementById("output").innerHTML = html;
+    }
+
+    // بارگذاری اولیه
+    loadData("tests");
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>ورود بیمار 🧬</title>
+  <style>
+    body { font-family: sans-serif; text-align:center; margin-top:10%; background:#f2f2f2 }
+    input { margin:10px; padding:10px; width:220px; border-radius:8px; border:1px solid #ccc }
+    button { padding:10px 25px; background:#0078FF; color:white; border:none; border-radius:8px; }
+  </style>
+</head>
+<body>
+  <h2>ورود بیمار 🔐</h2>
+  <form id="loginForm">
+    <input id="code" placeholder="کد پذیرش"><br>
+    <input id="nid" placeholder="کد ملی"><br>
+    <button type="submit">ورود</button>
+  </form>
+  <script>
+    document.getElementById('loginForm').onsubmit = async (e)=>{
+      e.preventDefault();
+      const r = await fetch('/api/v1/patient/login',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({code:code.value,nid:nid.value})
+      });
+      if(r.ok) location.href='/panel/patient-portal/';
+      else alert('❌ ورود نامعتبر');
+    };
+  </script>
+</body>
+</html>
